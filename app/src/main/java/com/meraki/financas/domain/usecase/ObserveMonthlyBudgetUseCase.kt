@@ -8,6 +8,7 @@ import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.MonthlyBudgetOverview
 import com.meraki.financas.domain.util.BillingCycleCalculator
+import com.meraki.financas.domain.util.CyclePaceCalculator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -26,10 +27,16 @@ class ObserveMonthlyBudgetUseCase(
         referenceDate: LocalDate = dateProvider()
     ): Flow<MonthlyBudgetOverview> {
         return budgetRepository.settingsFlow.flatMapLatest { settings ->
+            val zoneId = zoneIdProvider()
             val period = BillingCycleCalculator.calculate(
                 referenceDate = referenceDate,
                 billingCycleStartDay = settings.billingCycleStartDay,
-                zoneId = zoneIdProvider()
+                zoneId = zoneId
+            )
+            val cyclePace = CyclePaceCalculator.calculate(
+                period = period,
+                today = dateProvider(),
+                zoneId = zoneId
             )
 
             combine(
@@ -62,6 +69,17 @@ class ObserveMonthlyBudgetUseCase(
                 } else {
                     0.0
                 }
+                val expenseCategories = categorySummaries.filter {
+                    it.category.type == CategoryType.EXPENSE
+                }
+                val suggestedDailyExpenseCents = if (cyclePace.isCurrentCycle && expenseCategories.isNotEmpty()) {
+                    CyclePaceCalculator.computeSuggestedDailyBudgetCents(
+                        remainingExpenseCents = expenseCategories.sumOf { it.remainingCents },
+                        daysRemaining = cyclePace.daysRemaining
+                    )
+                } else {
+                    null
+                }
 
                 MonthlyBudgetOverview(
                     period = period,
@@ -70,7 +88,9 @@ class ObserveMonthlyBudgetUseCase(
                     remainingCents = remainingCents,
                     overallUsagePercent = overallUsagePercent,
                     categories = categorySummaries,
-                    pendingCount = pendingCount
+                    pendingCount = pendingCount,
+                    cyclePace = cyclePace,
+                    suggestedDailyExpenseCents = suggestedDailyExpenseCents
                 )
             }
         }

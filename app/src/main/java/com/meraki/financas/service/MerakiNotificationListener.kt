@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 import com.meraki.financas.domain.parser.RawNotificationInput
 import com.meraki.financas.domain.usecase.NotificationProcessResult
 import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,7 @@ class MerakiNotificationListener : NotificationListenerService(), KoinComponent 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val processIncomingNotificationUseCase: ProcessIncomingNotificationUseCase by inject()
     private val notificationHelper: MerakiNotificationHelper by inject()
+    private val widgetUpdater: MerakiWidgetUpdater by inject()
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val statusBarNotification = sbn ?: return
@@ -53,12 +55,14 @@ class MerakiNotificationListener : NotificationListenerService(), KoinComponent 
                         merchantName = result.merchantName,
                         amountCents = result.amountCents
                     )
+                    widgetUpdater.requestUpdateAll()
                 }
 
                 is NotificationProcessResult.AutoCategorized -> {
                     result.alertEvent?.let { alert ->
                         notificationHelper.notifyBudgetAlert(alert)
                     }
+                    widgetUpdater.requestUpdateAll()
                 }
 
                 else -> Unit

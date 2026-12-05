@@ -65,7 +65,10 @@ import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.CyclePaceCalculator
+import com.meraki.financas.domain.util.CyclePaceInfo
 import com.meraki.financas.domain.util.GreetingFormatter
+import com.meraki.financas.domain.util.SpendingPaceStatus
 import com.meraki.financas.ui.components.BudgetProgressBar
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MaskedAmountText
@@ -176,6 +179,8 @@ fun DashboardScreen(
                     HeroBalanceSection(
                         remainingCents = overview.remainingCents,
                         overallUsagePercent = overview.overallUsagePercent,
+                        cyclePace = overview.cyclePace,
+                        suggestedDailyExpenseCents = overview.suggestedDailyExpenseCents,
                         hideValues = uiState.hideValues
                     )
                 }
@@ -208,6 +213,7 @@ fun DashboardScreen(
                 items(overview.categories, key = { it.category.id }) { categorySummary ->
                     CategoryBudgetCard(
                         summary = categorySummary,
+                        cyclePace = overview.cyclePace,
                         hideValues = uiState.hideValues,
                         onClick = { viewModel.openCategoryDetail(categorySummary.category.id) }
                     )
@@ -530,6 +536,8 @@ private fun DashboardHeader(
 private fun HeroBalanceSection(
     remainingCents: Long,
     overallUsagePercent: Double,
+    cyclePace: CyclePaceInfo,
+    suggestedDailyExpenseCents: Long?,
     hideValues: Boolean
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -554,6 +562,36 @@ private fun HeroBalanceSection(
             style = MaterialTheme.typography.labelMedium,
             color = MerakiTextSecondary
         )
+        if (cyclePace.isCurrentCycle && suggestedDailyExpenseCents != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = CircleShape,
+                color = MerakiSurface,
+                border = BorderStroke(1.dp, MerakiBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Dia ${cyclePace.daysElapsed}/${cyclePace.totalDays} · ritmo livre de ~",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MerakiTextSecondary
+                    )
+                    MaskedAmountText(
+                        amountCents = suggestedDailyExpenseCents,
+                        hideValues = hideValues,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MerakiAcidLime
+                    )
+                    Text(
+                        text = "/dia em gastos",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MerakiTextSecondary
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -687,10 +725,19 @@ private fun PendingBanner(
 @Composable
 private fun CategoryBudgetCard(
     summary: CategoryBudgetSummary,
+    cyclePace: CyclePaceInfo,
     hideValues: Boolean,
     onClick: () -> Unit
 ) {
     val isGoal = summary.category.type == CategoryType.GOAL
+    val showPaceMarker = !isGoal && cyclePace.isCurrentCycle
+    val paceStatus = CyclePaceCalculator.evaluateCategoryPace(
+        usageRatio = summary.usageRatio,
+        pace = cyclePace,
+        type = summary.category.type
+    )
+    val showFastPaceWarning = paceStatus == SpendingPaceStatus.FAST_PACE &&
+        summary.alertLevel != BudgetAlertLevel.EXCEEDED_100
     val statusColor = when (summary.alertLevel) {
         BudgetAlertLevel.EXCEEDED_100 -> MerakiAlertCritical
         BudgetAlertLevel.WARNING_80 -> MerakiAlertWarning
@@ -801,12 +848,22 @@ private fun CategoryBudgetCard(
             BudgetProgressBar(
                 progress = summary.usageRatio,
                 categoryType = summary.category.type,
+                paceRatio = if (showPaceMarker) cyclePace.elapsedRatio else null,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = CurrencyFormatter.formatPercentage(summary.usagePercent),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (summary.alertLevel == BudgetAlertLevel.NORMAL) MerakiTextSecondary else statusColor
+            )
+        }
+
+        if (showFastPaceWarning) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Ritmo acima do ciclo (${cyclePace.elapsedPercent}% decorrido)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MerakiAlertWarning
             )
         }
     }

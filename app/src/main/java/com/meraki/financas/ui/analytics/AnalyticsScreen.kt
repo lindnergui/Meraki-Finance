@@ -1,5 +1,8 @@
 package com.meraki.financas.ui.analytics
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,17 +23,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,7 +53,9 @@ import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiCard
+import com.meraki.financas.ui.security.AppLockManager
 import com.meraki.financas.ui.theme.MerakiAcidLime
+import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiBorder
 import com.meraki.financas.ui.theme.MerakiOnAcidLime
 import com.meraki.financas.ui.theme.MerakiSurface
@@ -48,14 +63,42 @@ import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @Composable
 fun AnalyticsScreen(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    viewModel: AnalyticsViewModel = koinViewModel()
+    viewModel: AnalyticsViewModel = koinViewModel(),
+    appLockManager: AppLockManager = koinInject()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var lastEvent by remember { mutableStateOf<AnalyticsEvent.ShowSnackbar?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is AnalyticsEvent.ShowSnackbar -> {
+                    lastEvent = event
+                    snackbarHostState.showSnackbar(
+                        message = event.message,
+                        duration = SnackbarDuration.Short
+                    )
+                }
+            }
+        }
+    }
+
+    val exportPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportSelectedCyclePdfToUri(uri, context.contentResolver)
+        }
+    }
+
     val overview = uiState.overview
 
     if (uiState.isLoading || overview == null) {
@@ -75,19 +118,27 @@ fun AnalyticsScreen(
         bottom = contentPadding.calculateBottomPadding() + 24.dp
     )
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = listPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            AnalyticsHeader(
-                periodLabel = overview.monthlyOverview.period.labelPtBr,
-                canGoNextMonth = uiState.canGoNextMonth,
-                onPreviousMonth = viewModel::previousMonth,
-                onNextMonth = viewModel::nextMonth
-            )
-        }
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = listPadding,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                AnalyticsHeader(
+                    periodLabel = overview.monthlyOverview.period.labelPtBr,
+                    canGoNextMonth = uiState.canGoNextMonth,
+                    isExportingPdf = uiState.isExportingPdf,
+                    onPreviousMonth = viewModel::previousMonth,
+                    onNextMonth = viewModel::nextMonth,
+                    onExportPdf = {
+                        if (!uiState.isExportingPdf) {
+                            appLockManager.suppressNextBackgroundLock()
+                            exportPdfLauncher.launch(viewModel.suggestedPdfFileName())
+                        }
+                    }
+                )
+            }
 
         item {
             MerakiCard {
@@ -97,14 +148,21 @@ fun AnalyticsScreen(
                     color = MerakiTextPrimary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+                val pace = overview.monthlyOverview.cyclePace
+                val paceSubtitle = if (pace.isCurrentCycle) {
+                    "Dia ${pace.daysElapsed}/${pace.totalDays} · ${pace.elapsedPercent}% do ciclo · marcador branco na barra"
+                } else {
+                    "Comparativo por categoria entre teto/meta e valor utilizado"
+                }
                 Text(
-                    text = "Comparativo por categoria entre teto/meta e valor utilizado",
+                    text = paceSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MerakiTextSecondary
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 BudgetVsActualChart(
                     categories = overview.monthlyOverview.categories,
+                    cyclePace = pace,
                     hideValues = uiState.hideValues
                 )
             }
@@ -206,6 +264,25 @@ fun AnalyticsScreen(
                 items = overview.futureInstallments,
                 hideValues = uiState.hideValues
             )
+        }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = contentPadding.calculateBottomPadding() + 8.dp, start = 16.dp, end = 16.dp)
+        ) { data ->
+            Snackbar(
+                containerColor = MerakiSurfaceElevated,
+                contentColor = if (lastEvent?.isError == true) MerakiAlertCritical else MerakiTextPrimary
+            ) {
+                Text(
+                    text = data.visuals.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (lastEvent?.isError == true) MerakiAlertCritical else MerakiAcidLime
+                )
+            }
         }
     }
 }
@@ -311,8 +388,10 @@ private fun FutureInstallmentsCard(
 private fun AnalyticsHeader(
     periodLabel: String,
     canGoNextMonth: Boolean,
+    isExportingPdf: Boolean,
     onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit
+    onNextMonth: () -> Unit,
+    onExportPdf: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -325,43 +404,67 @@ private fun AnalyticsHeader(
             color = MerakiTextPrimary
         )
 
-        Surface(
-            shape = CircleShape,
-            color = MerakiSurface,
-            border = BorderStroke(1.dp, MerakiBorder)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            Surface(
+                shape = CircleShape,
+                color = MerakiSurface,
+                border = BorderStroke(1.dp, MerakiBorder)
             ) {
                 IconButton(
-                    onClick = onPreviousMonth,
-                    modifier = Modifier.size(32.dp)
+                    onClick = onExportPdf,
+                    enabled = !isExportingPdf,
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Mês anterior",
-                        tint = MerakiTextPrimary,
+                        imageVector = Icons.Rounded.PictureAsPdf,
+                        contentDescription = "Exportar relatório mensal em PDF",
+                        tint = if (isExportingPdf) MerakiTextSecondary else MerakiAcidLime,
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Text(
-                    text = periodLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MerakiTextPrimary,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                IconButton(
-                    onClick = onNextMonth,
-                    enabled = canGoNextMonth,
-                    modifier = Modifier.size(32.dp)
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = MerakiSurface,
+                border = BorderStroke(1.dp, MerakiBorder)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Próximo mês",
-                        tint = if (canGoNextMonth) MerakiTextPrimary else MerakiTextSecondary.copy(alpha = 0.35f),
-                        modifier = Modifier.size(18.dp)
+                    IconButton(
+                        onClick = onPreviousMonth,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Mês anterior",
+                            tint = MerakiTextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = periodLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MerakiTextPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
+                    IconButton(
+                        onClick = onNextMonth,
+                        enabled = canGoNextMonth,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Próximo mês",
+                            tint = if (canGoNextMonth) MerakiTextPrimary else MerakiTextSecondary.copy(alpha = 0.35f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

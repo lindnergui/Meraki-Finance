@@ -17,7 +17,10 @@ enum class SettingsSheet {
     MANAGE_MONITORED_APPS,
     MANAGE_RECURRING_EXPENSES,
     NOTIFICATION_DIAGNOSTICS,
-    SIMULATE_NOTIFICATION
+    SIMULATE_NOTIFICATION,
+    EXPORT_BACKUP_CHOOSER,
+    EXPORT_ENCRYPTED_PASSWORD,
+    RESTORE_ENCRYPTED_PASSWORD
 }
 
 data class KeywordRuleItem(
@@ -46,6 +49,8 @@ data class SettingsUiState(
     val isPostNotificationsGranted: Boolean = true,
     val activeSheet: SettingsSheet? = null,
     val pendingRestoreJson: String? = null,
+    val pendingEncryptedRestoreRaw: String? = null,
+    val encryptedRestoreError: String? = null,
     val isBusyBackup: Boolean = false
 ) {
     val percentagesSummary: String

@@ -18,6 +18,7 @@ import com.meraki.financas.domain.usecase.UpdateTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.TextNormalizer
 import com.meraki.financas.service.MerakiNotificationHelper
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,7 +42,8 @@ class TransactionsViewModel(
     budgetRepository: BudgetRepository,
     private val keywordRuleRepository: KeywordRuleRepository,
     private val notificationParser: NotificationParser,
-    private val notificationHelper: MerakiNotificationHelper
+    private val notificationHelper: MerakiNotificationHelper,
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
 ) : ViewModel() {
 
     private val filterFlow = MutableStateFlow(TransactionSearchFilter())
@@ -147,6 +149,7 @@ class TransactionsViewModel(
                 timestamp = timestamp,
                 notes = notes
             ).onSuccess { alertEvent ->
+                widgetUpdater.requestUpdateAll()
                 sheetState.value = TransactionsSheetState()
                 if (alertEvent != null) {
                     notificationHelper.notifyBudgetAlert(alertEvent)
@@ -190,6 +193,7 @@ class TransactionsViewModel(
                 parts = parts,
                 notes = item.transaction.notes
             ).onSuccess { result ->
+                widgetUpdater.requestUpdateAll()
                 sheetState.value = TransactionsSheetState()
                 result.alertEvents.forEach { notificationHelper.notifyBudgetAlert(it) }
                 val firstAlert = result.alertEvents.firstOrNull {
@@ -249,6 +253,7 @@ class TransactionsViewModel(
     fun deleteTransaction(transactionId: Long) {
         viewModelScope.launch {
             transactionRepository.deleteById(transactionId)
+            widgetUpdater.requestUpdateAll()
             sheetState.value = TransactionsSheetState()
             _events.send(TransactionsEvent.ShowSnackbar("Lançamento excluído."))
         }
@@ -260,6 +265,7 @@ class TransactionsViewModel(
                 installmentGroupId = installmentGroupId,
                 fromInstallmentNumber = fromInstallmentNumber
             )
+            widgetUpdater.requestUpdateAll()
             sheetState.value = TransactionsSheetState()
             _events.send(TransactionsEvent.ShowSnackbar("Parcela e próximas removidas."))
         }

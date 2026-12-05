@@ -3,17 +3,23 @@ package com.meraki.financas.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,7 +39,8 @@ fun BudgetProgressBar(
     progress: Float,
     categoryType: CategoryType,
     modifier: Modifier = Modifier,
-    height: Dp = 10.dp
+    height: Dp = 10.dp,
+    paceRatio: Float? = null
 ) {
     val safeProgress = progress.coerceAtLeast(0f)
     val animatedFraction by animateFloatAsState(
@@ -59,27 +66,53 @@ fun BudgetProgressBar(
 
     val isCompletedGoal = categoryType == CategoryType.GOAL && safeProgress >= 1.0f
     val trackBorderColor = if (isCompletedGoal) MerakiAcidLime.copy(alpha = 0.65f) else Color.Transparent
+    val hasPaceMarker = paceRatio != null
+    val containerHeight = if (hasPaceMarker) height + 4.dp else height
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
-            .clip(CircleShape)
-            .background(MerakiSurfaceElevated)
-            .border(
-                width = if (isCompletedGoal) 1.dp else 0.dp,
-                color = trackBorderColor,
-                shape = CircleShape
-            )
+            .height(containerHeight),
+        contentAlignment = Alignment.CenterStart
     ) {
-        if (animatedFraction > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedFraction)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(animatedColor)
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(CircleShape)
+                .background(MerakiSurfaceElevated)
+                .border(
+                    width = if (isCompletedGoal) 1.dp else 0.dp,
+                    color = trackBorderColor,
+                    shape = CircleShape
+                )
+        ) {
+            if (animatedFraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedFraction)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(animatedColor)
+                )
+            }
+        }
+
+        if (paceRatio != null) {
+            val safePace = paceRatio.coerceIn(0f, 1f)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val markerWidth = 2.dp.toPx()
+                val markerHeight = height.toPx() + 2.dp.toPx()
+                val centerX = (size.width * safePace)
+                    .coerceIn(markerWidth / 2f, (size.width - markerWidth / 2f).coerceAtLeast(markerWidth / 2f))
+                val topY = ((size.height - markerHeight) / 2f).coerceAtLeast(0f)
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.85f),
+                    topLeft = Offset(centerX - (markerWidth / 2f), topY),
+                    size = Size(markerWidth, markerHeight),
+                    cornerRadius = CornerRadius(markerWidth / 2f, markerWidth / 2f)
+                )
+            }
         }
     }
 }

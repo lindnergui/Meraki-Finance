@@ -7,6 +7,7 @@ import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.domain.model.BudgetTemplate
 import com.meraki.financas.domain.model.BudgetTemplates
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,8 @@ import kotlinx.coroutines.launch
 
 class OnboardingViewModel(
     private val budgetRepository: BudgetRepository,
-    private val databaseSeeder: DatabaseSeeder
+    private val databaseSeeder: DatabaseSeeder,
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OnboardingUiState())
@@ -273,6 +275,7 @@ class OnboardingViewModel(
                 budgetRepository.setMonitoredPackages(snapshot.monitoredPackages)
                 budgetRepository.setOnboardingCompleted(true)
             }.onSuccess {
+                widgetUpdater.requestUpdateAll()
                 _uiState.update { it.copy(isSaving = false) }
                 onFinished()
             }.onFailure { error ->

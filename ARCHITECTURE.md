@@ -20,7 +20,7 @@
 | Camada / Área | Especificação Obrigatória | Observações |
 | :--- | :--- | :--- |
 | **Linguagem** | Kotlin (2.0+) com Compose Compiler Gradle Plugin | — |
-| **UI** | Jetpack Compose + Material 3 | Sem XML layouts (exceto ícones/manifest/configurações obrigatórias) |
+| **UI** | Jetpack Compose + Material 3 + Jetpack Glance (Widgets) | Sem XML layouts (exceto ícones/manifest/configurações obrigatórias e providers de AppWidget) |
 | **SDK** | `minSdk = 26`, `targetSdk = 35`, `compileSdk = 35` | — |
 | **Banco de Dados** | Room (SQLite) com KSP | **NÃO** usar KAPT |
 | **Preferências Simples** | Jetpack DataStore (Preferences) | — |
@@ -107,17 +107,18 @@ Whitelist
 ```text
 com.meraki.financas
 ├── data/
-│   ├── backup/ (MerakiBackupModels, BackupManager)
+│   ├── backup/ (MerakiBackupModels, BackupCrypto, BackupManager)
 │   ├── local/ (entity, dao, AppDatabase v3 + MIGRATION_1_2 + MIGRATION_2_3, schemas exportados)
 │   ├── preferences/
+│   ├── report/ (MonthlyPdfReportModels, MonthlyPdfReportGenerator)
 │   └── repository/ (BudgetRepository, TransactionRepository, KeywordRuleRepository, RecurringExpenseRepository)
 ├── di/ (AppModule)
 ├── domain/
 │   ├── diagnostics/ (NotificationDiagnosticsBuffer)
 │   ├── model/ (BudgetTemplate, CategoryType, SupportedBankCatalog, AnalyticsModels, ...)
 │   ├── parser/ (NotificationParser)
-│   ├── usecase/ (CreateInstallmentTransactionsUseCase, GenerateDueRecurringExpensesUseCase, UpdateTransactionUseCase, SplitTransactionUseCase, SearchTransactionsUseCase, ...)
-│   └── util/ (InstallmentCalculator, BudgetRebalancer, CurrencyFormatter, GreetingFormatter, TextNormalizer, ...)
+│   ├── usecase/ (BuildMonthlyPdfReportDataUseCase, CreateInstallmentTransactionsUseCase, GenerateDueRecurringExpensesUseCase, UpdateTransactionUseCase, SplitTransactionUseCase, SearchTransactionsUseCase, ...)
+│   └── util/ (CyclePaceCalculator, InstallmentCalculator, BudgetRebalancer, CurrencyFormatter, GreetingFormatter, TextNormalizer, ...)
 ├── service/
 └── ui/
     ├── theme/
@@ -129,7 +130,8 @@ com.meraki.financas
     ├── pending/
     ├── analytics/
     ├── transactions/ (TransactionsScreen, EditTransactionSheet, SplitTransactionSheet)
-    └── settings/ (SettingsScreen, ManageCategoriesScreen, CategoryEditorSheet, ManageMonitoredAppsSheet, ManageRecurringExpensesSheet, NotificationDiagnosticsSheet)
+    ├── widget/ (WidgetDataProvider, MerakiCompactWidget, MerakiBudgetWidget, MerakiWidgetUpdater)
+    └── settings/ (SettingsScreen, ManageCategoriesScreen, CategoryEditorSheet, ManageMonitoredAppsSheet, ManageRecurringExpensesSheet, NotificationDiagnosticsSheet, BackupPasswordDialogs)
 ```
 
 ---
@@ -163,7 +165,16 @@ com.meraki.financas
 
 ---
 
-## 10. Regras para o Agente
+## 10. Widgets Nativos, Ritmo do Mês, Backup Criptografado AES-256-GCM e Relatório PDF (`v0.5.0`)
+
+- **Ritmo do Mês (`CyclePaceCalculator`):** Calcula no ciclo atual `daysElapsed/totalDays`, `elapsedRatio` e ritmo diário livre sugerido em gastos (`EXPENSE`), desenhando marcador vertical branco (`2.dp`, `0.85f` alpha) sobre `BudgetProgressBar` e `BudgetVsActualChart` com alerta âmbar discreto quando o consumo supera o avanço do ciclo (`FAST_PACE`).
+- **Widgets Nativos (`ui/widget/` — Jetpack Glance):** `MerakiCompactWidget` e `MerakiBudgetWidget` exibem saldo disponível, barras semânticas por categoria, atalho `+ Novo gasto` e atalho para Pendentes respeitando o **Modo Privacidade** (`hideValues`), com atualização reativa via `MerakiWidgetUpdater`.
+- **Backup Criptografado 100% Local (`BackupCrypto`):** Derivação de chave via `PBKDF2WithHmacSHA256` (`150.000` iterações) e criptografia autenticada `AES-256-GCM` com salt (`16B`) e IV (`12B`) aleatórios via `SecureRandom` e envelope JSON `meraki-encrypted-v1`, mantendo restauração automática compatível com backups abertos (`v0.1.0`–`v0.4.0`).
+- **Relatório Mensal em PDF Nativo (`MonthlyPdfReportGenerator`):** Gera documento A4 (`595 x 842 pt`) via `android.graphics.pdf.PdfDocument` com Resumo Executivo, Desempenho por Categoria, Top Subcategorias e Extrato paginado exportável via SAF na aba **Análises** (ciclo selecionado) e em **Ajustes**.
+
+---
+
+## 11. Regras para o Agente
 
 1. **Consultar a Arquitetura:** Sempre consultar este arquivo antes de criar novas dependências ou telas.
 2. **Modularidade:** Manter arquivos pequenos, coesos e com nomes claros.

@@ -7,12 +7,14 @@ import com.meraki.financas.data.local.AppDatabase
 import com.meraki.financas.data.local.DatabaseSeeder
 import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.preferences.budgetDataStore
+import com.meraki.financas.data.report.MonthlyPdfReportGenerator
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.RecurringExpenseRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer
 import com.meraki.financas.domain.parser.NotificationParser
+import com.meraki.financas.domain.usecase.BuildMonthlyPdfReportDataUseCase
 import com.meraki.financas.domain.usecase.CategorizeTransactionUseCase
 import com.meraki.financas.domain.usecase.CreateInstallmentTransactionsUseCase
 import com.meraki.financas.domain.usecase.EvaluateBudgetAlertUseCase
@@ -34,6 +36,8 @@ import com.meraki.financas.ui.security.AppLockManager
 import com.meraki.financas.ui.settings.ManageCategoriesViewModel
 import com.meraki.financas.ui.settings.SettingsViewModel
 import com.meraki.financas.ui.transactions.TransactionsViewModel
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
+import com.meraki.financas.ui.widget.WidgetDataProvider
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -74,15 +78,18 @@ val appModule = module {
     single { KeywordRuleRepository(get(), get()) }
     single { RecurringExpenseRepository(get()) }
 
-    // Parser, Notificações, Diagnóstico & Backup
+    // Parser, Notificações, Diagnóstico, Relatórios, Widgets & Backup
     single { NotificationParser() }
     single { NotificationDiagnosticsBuffer() }
     single { MerakiNotificationHelper(androidContext()) }
+    single { MerakiWidgetUpdater(androidContext()) }
+    single { MonthlyPdfReportGenerator() }
     single { BackupManager(get(), get(), get(), get(), get(), get(), get(), get()) }
 
     // UseCases
     factory { ObserveMonthlyBudgetUseCase(get(), get()) }
     factory { ObserveAnalyticsUseCase(get(), get(), get()) }
+    factory { BuildMonthlyPdfReportDataUseCase(get(), get(), get()) }
     factory { MatchKeywordRuleUseCase(get()) }
     factory { CategorizeTransactionUseCase(get(), get(), get()) }
     factory { EvaluateBudgetAlertUseCase(get(), get(), get()) }
@@ -127,12 +134,13 @@ val appModule = module {
     }
     factory { SearchTransactionsUseCase(get(), get()) }
 
-    // Segurança em Memória
+    // Widgets & Segurança em Memória
+    single { WidgetDataProvider(get(), get()) }
     single { AppLockManager() }
 
     // ViewModels
-    viewModel { RootViewModel(get(), get(), get()) }
-    viewModel { OnboardingViewModel(get(), get()) }
+    viewModel { RootViewModel(get(), get(), get(), get()) }
+    viewModel { OnboardingViewModel(get(), get(), get()) }
     viewModel {
         DashboardViewModel(
             observeMonthlyBudgetUseCase = get(),
@@ -144,7 +152,8 @@ val appModule = module {
             createInstallmentTransactionsUseCase = get(),
             updateTransactionUseCase = get(),
             splitTransactionUseCase = get(),
-            notificationHelper = get()
+            notificationHelper = get(),
+            widgetUpdater = get()
         )
     }
     viewModel {
@@ -157,10 +166,11 @@ val appModule = module {
             createInstallmentTransactionsUseCase = get(),
             evaluateBudgetAlertUseCase = get(),
             splitTransactionUseCase = get(),
-            notificationHelper = get()
+            notificationHelper = get(),
+            widgetUpdater = get()
         )
     }
-    viewModel { AnalyticsViewModel(get(), get()) }
+    viewModel { AnalyticsViewModel(get(), get(), get(), get()) }
     viewModel {
         SettingsViewModel(
             budgetRepository = get(),
@@ -170,10 +180,13 @@ val appModule = module {
             diagnosticsBuffer = get(),
             backupManager = get(),
             processIncomingNotificationUseCase = get(),
-            notificationHelper = get()
+            notificationHelper = get(),
+            buildMonthlyPdfReportDataUseCase = get(),
+            monthlyPdfReportGenerator = get(),
+            widgetUpdater = get()
         )
     }
-    viewModel { ManageCategoriesViewModel(get()) }
+    viewModel { ManageCategoriesViewModel(get(), get()) }
     viewModel {
         TransactionsViewModel(
             searchTransactionsUseCase = get(),
@@ -183,7 +196,8 @@ val appModule = module {
             budgetRepository = get(),
             keywordRuleRepository = get(),
             notificationParser = get(),
-            notificationHelper = get()
+            notificationHelper = get(),
+            widgetUpdater = get()
         )
     }
 }

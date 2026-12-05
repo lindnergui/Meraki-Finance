@@ -10,17 +10,18 @@ Aplicativo Android nativo de controle financeiro pessoal **100% offline e local-
 
 - **Captura automática por notificações (20+ bancos e carteiras do Brasil):** Nubank, Itaú, Inter, C6 Bank, Banco do Brasil, Bradesco, Santander, Caixa, BTG, PicPay, Mercado Pago, Google Wallet, Samsung Wallet e outros apps configurados por você. Lê notificações bancárias localmente via `NotificationListenerService`, filtra entradas/ruídos (Pix recebido, estorno, cashback, OTP) e evita duplicatas em janela de 2 minutos.
 - **Auto-aprendizado de categorias:** gastos desconhecidos vão para a aba **Pendentes**; ao categorizar em um toque, você salva uma regra de palavra-chave para classificar os próximos automaticamente.
-- **Orçamento baseado em renda real:** some múltiplas fontes de entrada (Salário, Freelance, Outros) e divida em categorias que fecham exatamente **100%** (Custos Fixos, Conforto, Metas e Liberdade Financeira).
+- **Orçamento baseado em renda real e Ritmo do Mês:** some múltiplas fontes de entrada (Salário, Freelance, Outros), divida em categorias somando **100%** e acompanhe o marcador visual de ritmo do ciclo (`Pace Marker`) com cálculo de gasto diário livre sugerido.
+- **Widgets nativos na tela inicial (Jetpack Glance):** visualize saldo disponível, progresso por categoria, gastos pendentes e acesse `+ Novo gasto` sem abrir o app, respeitando o Modo Privacidade.
 - **Alertas de limite (80% e 100%):** notificações locais discretas para categorias de gasto (`EXPENSE`), sem alertas negativos em metas de aporte (`GOAL`).
-- **Análises nativas (Compose Canvas):** comparativo Meta vs. Realizado, gráfico de rosca do mês, evolução dos últimos 6 ciclos e ranking por subcategoria e estabelecimento.
-- **Backup e Extrato offline:** exportação e restauração atômica em `.json`, além de extrato mensal `.csv` compatível com Excel em Português (UTF-8 com BOM e separador `;`).
+- **Análises nativas (Compose Canvas):** comparativo Meta vs. Realizado com Pace Marker, gráfico de rosca do mês, evolução dos últimos 6 ciclos, Parcelas Futuras e ranking por subcategoria e estabelecimento.
+- **Backup criptografado, CSV e Relatório PDF offline:** exporte backups protegidos com senha (**AES-256-GCM** + PBKDF2-HMAC-SHA256) ou `.json` padrão, extratos mensais `.csv` (UTF-8 BOM `;`) e relatórios mensais `.pdf` A4 paginados usando apenas APIs nativas do Android.
 
 ---
 
 ## Stack Técnica
 
 - **Linguagem:** Kotlin 2.0+ com Compose Compiler Gradle Plugin
-- **Interface:** Jetpack Compose + Material 3 (100% sem layouts XML)
+- **Interface:** Jetpack Compose + Material 3 + Jetpack Glance (AppWidgets nativos)
 - **SDK:** `minSdk = 26` (Android 8.0) · `targetSdk = 35` · `compileSdk = 35`
 - **Banco de Dados:** Room (SQLite) via KSP
 - **Preferências:** Jetpack DataStore (Preferences)

@@ -16,6 +16,7 @@ import com.meraki.financas.domain.usecase.SplitTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.service.MerakiNotificationHelper
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,7 +43,8 @@ class PendingViewModel(
     private val evaluateBudgetAlertUseCase: EvaluateBudgetAlertUseCase,
     private val splitTransactionUseCase: SplitTransactionUseCase,
     private val notificationHelper: MerakiNotificationHelper,
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
 ) : ViewModel() {
 
     private val sheetSelection = MutableStateFlow(PendingSheetSelection())
@@ -198,6 +200,7 @@ class PendingViewModel(
                     )
                 }
             }.onSuccess { event ->
+                widgetUpdater.requestUpdateAll()
                 _events.send(event)
             }.onFailure { error ->
                 _events.send(
@@ -223,6 +226,7 @@ class PendingViewModel(
                 parts = parts,
                 notes = item.transaction.notes
             ).onSuccess { result ->
+                widgetUpdater.requestUpdateAll()
                 sheetSelection.value = PendingSheetSelection()
                 result.alertEvents.forEach { notificationHelper.notifyBudgetAlert(it) }
                 val firstAlert = result.alertEvents.firstOrNull {
@@ -256,6 +260,7 @@ class PendingViewModel(
     fun dismissPending(transactionId: Long) {
         viewModelScope.launch {
             transactionRepository.dismissTransaction(transactionId)
+            widgetUpdater.requestUpdateAll()
             val current = sheetSelection.value
             if (current.categorizeTransactionId == transactionId ||
                 current.splitTransactionId == transactionId
@@ -274,6 +279,7 @@ class PendingViewModel(
     fun undoDismiss(transactionId: Long) {
         viewModelScope.launch {
             transactionRepository.restorePendingTransaction(transactionId)
+            widgetUpdater.requestUpdateAll()
         }
     }
 

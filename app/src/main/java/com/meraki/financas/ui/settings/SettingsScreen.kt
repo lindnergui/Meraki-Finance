@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Restore
@@ -160,6 +161,16 @@ fun SettingsScreen(
         }
     }
 
+    val exportEncryptedJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportEncryptedJsonToUri(uri, context.contentResolver)
+        } else {
+            viewModel.cancelEncryptedExport()
+        }
+    }
+
     val restoreJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -173,6 +184,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.exportMonthlyCsvToUri(uri, context.contentResolver)
+        }
+    }
+
+    val exportPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportMonthlyPdfToUri(uri, context.contentResolver)
         }
     }
 
@@ -570,12 +589,11 @@ fun SettingsScreen(
                     MerakiCard(contentPadding = PaddingValues(16.dp)) {
                         SettingsActionRow(
                             icon = Icons.Rounded.Download,
-                            title = "Exportar Backup (.json)",
-                            subtitle = "Salva categorias, rendas, regras e lançamentos localmente",
+                            title = "Exportar Backup",
+                            subtitle = "Backup criptografado AES-256-GCM ou JSON padrão",
                             onClick = {
                                 if (!uiState.isBusyBackup) {
-                                    appLockManager.suppressNextBackgroundLock()
-                                    exportJsonLauncher.launch(viewModel.suggestedBackupFileName())
+                                    viewModel.openSheet(SettingsSheet.EXPORT_BACKUP_CHOOSER)
                                 }
                             }
                         )
@@ -608,6 +626,21 @@ fun SettingsScreen(
                                 if (!uiState.isBusyBackup) {
                                     appLockManager.suppressNextBackgroundLock()
                                     exportCsvLauncher.launch(viewModel.suggestedCsvFileName())
+                                }
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = MerakiBorder
+                        )
+                        SettingsActionRow(
+                            icon = Icons.Rounded.PictureAsPdf,
+                            title = "Exportar Relatório Mensal (.pdf)",
+                            subtitle = "Resumo executivo, categorias e extrato paginado em A4",
+                            onClick = {
+                                if (!uiState.isBusyBackup) {
+                                    appLockManager.suppressNextBackgroundLock()
+                                    exportPdfLauncher.launch(viewModel.suggestedPdfFileName())
                                 }
                             }
                         )
@@ -804,6 +837,40 @@ fun SettingsScreen(
                 },
                 onClearEvents = viewModel::clearDiagnostics,
                 onDismiss = viewModel::closeSheet
+            )
+        }
+
+        SettingsSheet.EXPORT_BACKUP_CHOOSER -> {
+            ExportBackupChooserDialog(
+                onChooseEncrypted = {
+                    viewModel.openSheet(SettingsSheet.EXPORT_ENCRYPTED_PASSWORD)
+                },
+                onChoosePlainJson = {
+                    viewModel.closeSheet()
+                    appLockManager.suppressNextBackgroundLock()
+                    exportJsonLauncher.launch(viewModel.suggestedBackupFileName())
+                },
+                onDismiss = viewModel::closeSheet
+            )
+        }
+
+        SettingsSheet.EXPORT_ENCRYPTED_PASSWORD -> {
+            ExportEncryptedPasswordDialog(
+                onConfirmPassword = { password ->
+                    viewModel.prepareEncryptedExport(password)
+                    appLockManager.suppressNextBackgroundLock()
+                    exportEncryptedJsonLauncher.launch(viewModel.suggestedEncryptedBackupFileName())
+                },
+                onDismiss = viewModel::closeSheet
+            )
+        }
+
+        SettingsSheet.RESTORE_ENCRYPTED_PASSWORD -> {
+            RestoreEncryptedPasswordDialog(
+                isBusy = uiState.isBusyBackup,
+                errorMessage = uiState.encryptedRestoreError,
+                onConfirmPassword = viewModel::confirmEncryptedRestore,
+                onDismiss = viewModel::cancelRestore
             )
         }
 

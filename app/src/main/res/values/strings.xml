@@ -6,4 +6,8 @@
     <string name="shortcut_new_expense_long">Registrar novo gasto</string>
     <string name="shortcut_pending_short">Ver pendentes</string>
     <string name="shortcut_pending_long">Ver gastos pendentes</string>
+    <string name="widget_compact_label">Meraki Resumo Compacto</string>
+    <string name="widget_compact_description">Exibe saldo disponível no ciclo atual, barra de progresso, pendentes e atalho rápido (+).</string>
+    <string name="widget_budget_label">Meraki Orçamento do Mês</string>
+    <string name="widget_budget_description">Exibe saldo disponível e progresso detalhado das principais categorias na tela inicial.</string>
 </resources>

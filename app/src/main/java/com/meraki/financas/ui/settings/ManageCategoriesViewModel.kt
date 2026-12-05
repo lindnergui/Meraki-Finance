@@ -6,6 +6,7 @@ import com.meraki.financas.data.local.entity.CategoryEntity
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,7 +59,8 @@ private data class ManageCategoriesLocalState(
 )
 
 class ManageCategoriesViewModel(
-    private val budgetRepository: BudgetRepository
+    private val budgetRepository: BudgetRepository,
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(ManageCategoriesLocalState())
@@ -142,6 +144,7 @@ class ManageCategoriesViewModel(
             }
 
             result.onSuccess {
+                widgetUpdater.requestUpdateAll()
                 closeEditor()
                 val msg = if (categoryId == null) {
                     "Categoria criada e porcentagens rebalanceadas para 100%."
@@ -163,12 +166,14 @@ class ManageCategoriesViewModel(
     fun moveCategoryUp(categoryId: Long) {
         viewModelScope.launch {
             budgetRepository.moveCategory(categoryId = categoryId, moveUp = true)
+            widgetUpdater.requestUpdateAll()
         }
     }
 
     fun moveCategoryDown(categoryId: Long) {
         viewModelScope.launch {
             budgetRepository.moveCategory(categoryId = categoryId, moveUp = false)
+            widgetUpdater.requestUpdateAll()
         }
     }
 
@@ -253,6 +258,7 @@ class ManageCategoriesViewModel(
                 categoryId = confirmation.category.id,
                 reassignToCategoryId = reassignToCategoryId
             ).onSuccess {
+                widgetUpdater.requestUpdateAll()
                 localState.value = localState.value.copy(
                     deleteConfirmation = null,
                     editorState = null

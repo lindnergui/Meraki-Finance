@@ -17,6 +17,7 @@ import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.domain.util.TextNormalizer
 import com.meraki.financas.service.MerakiNotificationHelper
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +54,8 @@ class DashboardViewModel(
     private val splitTransactionUseCase: SplitTransactionUseCase,
     private val notificationHelper: MerakiNotificationHelper,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
 ) : ViewModel() {
 
     private val monthOffset = MutableStateFlow(0)
@@ -165,6 +167,7 @@ class DashboardViewModel(
     fun toggleHideValues() {
         viewModelScope.launch {
             budgetRepository.toggleHideValues()
+            widgetUpdater.requestUpdateAll()
         }
     }
 
@@ -278,6 +281,7 @@ class DashboardViewModel(
                     ) to 1
                 }
             }.onSuccess { (alertEvent, count) ->
+                widgetUpdater.requestUpdateAll()
                 val hideValues = uiState.value.hideValues
                 val formattedAmount = CurrencyFormatter.formatOrMask(amountCents, hideValues)
                 if (count > 1) {
@@ -351,6 +355,7 @@ class DashboardViewModel(
                 timestamp = timestamp,
                 notes = notes
             ).onSuccess { alertEvent ->
+                widgetUpdater.requestUpdateAll()
                 sheetState.update { it.copy(selectedTransactionId = null) }
                 if (alertEvent != null) {
                     notificationHelper.notifyBudgetAlert(alertEvent)
@@ -394,6 +399,7 @@ class DashboardViewModel(
                 parts = parts,
                 notes = item.transaction.notes
             ).onSuccess { result ->
+                widgetUpdater.requestUpdateAll()
                 sheetState.update { it.copy(splittingTransactionId = null) }
                 result.alertEvents.forEach { notificationHelper.notifyBudgetAlert(it) }
                 val firstAlert = result.alertEvents.firstOrNull {
@@ -453,6 +459,7 @@ class DashboardViewModel(
     fun deleteTransaction(transactionId: Long) {
         viewModelScope.launch {
             transactionRepository.deleteById(transactionId)
+            widgetUpdater.requestUpdateAll()
             sheetState.update { current ->
                 current.copy(
                     selectedTransactionId = current.selectedTransactionId?.takeIf { it != transactionId },
@@ -469,6 +476,7 @@ class DashboardViewModel(
                 installmentGroupId = installmentGroupId,
                 fromInstallmentNumber = fromInstallmentNumber
             )
+            widgetUpdater.requestUpdateAll()
             sheetState.update {
                 it.copy(selectedTransactionId = null, splittingTransactionId = null)
             }

@@ -286,4 +286,28 @@ class BackupSerializationTest {
             lines[1]
         )
     }
+
+    @Test
+    fun `resolvePlainSnapshotJson trata automaticamente backups abertos antigos e backups criptografados`() {
+        val plainSnapshotJson = BackupManager.encodeSnapshot(sampleSnapshot(schemaVersion = 2))
+
+        // Backup aberto v0.3.0 sem senha funciona diretamente
+        val openResolved = BackupManager.resolvePlainSnapshotJson(plainSnapshotJson, password = null)
+        assertTrue(openResolved.isSuccess)
+        assertTrue(BackupManager.decodeAndValidateSnapshot(openResolved.getOrThrow()).isSuccess)
+
+        // Backup criptografado exige senha e restaura o JSON original com sucesso
+        val encrypted = BackupCrypto.encrypt(plainSnapshotJson, "Meraki@2026".toCharArray())
+        val missingPassword = BackupManager.resolvePlainSnapshotJson(encrypted, password = null)
+        assertTrue(missingPassword.isFailure)
+
+        val wrongPassword = BackupManager.resolvePlainSnapshotJson(encrypted, "errada".toCharArray())
+        assertTrue(wrongPassword.isFailure)
+
+        val decrypted = BackupManager.resolvePlainSnapshotJson(encrypted, "Meraki@2026".toCharArray())
+        assertTrue(decrypted.isSuccess)
+        val decoded = BackupManager.decodeAndValidateSnapshot(decrypted.getOrThrow())
+        assertTrue(decoded.isSuccess)
+        assertEquals(sampleSnapshot(schemaVersion = 2), decoded.getOrThrow())
+    }
 }

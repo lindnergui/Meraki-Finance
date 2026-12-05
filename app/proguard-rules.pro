@@ -48,3 +48,8 @@
 -keep class * extends androidx.lifecycle.ViewModel {
     public <init>(...);
 }
+
+# Jetpack Glance (AppWidgets)
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
+-keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
+-keep class com.meraki.financas.ui.widget.** { *; }

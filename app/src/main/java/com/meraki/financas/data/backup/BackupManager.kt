@@ -144,6 +144,21 @@ class BackupManager(
         return encodeSnapshot(snapshot)
     }
 
+    suspend fun exportEncryptedJson(password: CharArray): String {
+        val plainJson = exportToJson()
+        return BackupCrypto.encrypt(plainJson, password)
+    }
+
+    suspend fun restoreAuto(
+        rawContent: String,
+        password: CharArray? = null
+    ): Result<BackupRestoreSummary> {
+        val plainJson = resolvePlainSnapshotJson(rawContent, password).getOrElse { error ->
+            return Result.failure(error)
+        }
+        return restoreFromJson(plainJson)
+    }
+
     suspend fun restoreFromJson(jsonString: String): Result<BackupRestoreSummary> {
         val snapshot = decodeAndValidateSnapshot(jsonString).getOrElse { error ->
             return Result.failure(error)
@@ -331,6 +346,24 @@ class BackupManager(
 
         fun encodeSnapshot(snapshot: MerakiBackupSnapshot): String =
             backupJson.encodeToString(snapshot)
+
+        fun resolvePlainSnapshotJson(
+            rawContent: String,
+            password: CharArray? = null
+        ): Result<String> {
+            if (rawContent.isBlank()) {
+                return Result.failure(IllegalArgumentException("Arquivo de backup vazio."))
+            }
+            if (!BackupCrypto.isEncryptedBackup(rawContent)) {
+                return Result.success(rawContent)
+            }
+            if (password == null || password.isEmpty()) {
+                return Result.failure(
+                    IllegalArgumentException("Este backup está criptografado. Informe a senha para restaurar.")
+                )
+            }
+            return BackupCrypto.decrypt(rawContent, password)
+        }
 
         fun decodeAndValidateSnapshot(jsonString: String): Result<MerakiBackupSnapshot> {
             if (jsonString.isBlank()) {

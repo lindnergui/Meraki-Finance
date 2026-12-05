@@ -4,23 +4,27 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.data.backup.BackupCrypto
 import com.meraki.financas.data.backup.BackupManager
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.IncomeSourceEntity
 import com.meraki.financas.data.local.entity.KeywordRuleEntity
 import com.meraki.financas.data.preferences.BudgetSettings
+import com.meraki.financas.data.report.MonthlyPdfReportGenerator
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.RecurringExpenseRepository
 import com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.parser.RawNotificationInput
+import com.meraki.financas.domain.usecase.BuildMonthlyPdfReportDataUseCase
 import com.meraki.financas.domain.usecase.GenerateDueRecurringExpensesUseCase
 import com.meraki.financas.domain.usecase.NotificationProcessResult
 import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.service.MerakiNotificationHelper
 import com.meraki.financas.ui.onboarding.IncomeDraft
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +44,8 @@ private data class SettingsLocalState(
     val isPostNotificationsGranted: Boolean = true,
     val activeSheet: SettingsSheet? = null,
     val pendingRestoreJson: String? = null,
+    val pendingEncryptedRestoreRaw: String? = null,
+    val encryptedRestoreError: String? = null,
     val isBusyBackup: Boolean = false
 )
 
@@ -58,10 +64,14 @@ class SettingsViewModel(
     private val diagnosticsBuffer: NotificationDiagnosticsBuffer,
     private val backupManager: BackupManager,
     private val processIncomingNotificationUseCase: ProcessIncomingNotificationUseCase,
-    private val notificationHelper: MerakiNotificationHelper
+    private val notificationHelper: MerakiNotificationHelper,
+    private val buildMonthlyPdfReportDataUseCase: BuildMonthlyPdfReportDataUseCase,
+    private val monthlyPdfReportGenerator: MonthlyPdfReportGenerator,
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(SettingsLocalState())
+    private var pendingExportPassword: CharArray? = null
 
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -116,6 +126,8 @@ class SettingsViewModel(
             isPostNotificationsGranted = local.isPostNotificationsGranted,
             activeSheet = local.activeSheet,
             pendingRestoreJson = local.pendingRestoreJson,
+            pendingEncryptedRestoreRaw = local.pendingEncryptedRestoreRaw,
+            encryptedRestoreError = local.encryptedRestoreError,
             isBusyBackup = local.isBusyBackup
         )
     }.stateIn(
@@ -166,6 +178,7 @@ class SettingsViewModel(
     fun setHideValues(enabled: Boolean) {
         viewModelScope.launch {
             budgetRepository.setHideValues(enabled)
+            widgetUpdater.requestUpdateAll()
         }
     }
 
@@ -215,6 +228,7 @@ class SettingsViewModel(
                 }
                 budgetRepository.setBillingCycleStartDay(cycleStartDay.coerceIn(1, 28))
             }.onSuccess {
+                widgetUpdater.requestUpdateAll()
                 closeSheet()
                 _events.send(SettingsEvent.ShowSnackbar("Renda e ciclo atualizados."))
             }.onFailure { error ->
@@ -232,6 +246,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             budgetRepository.updateCategoryPercentages(percentagesByCategoryId)
                 .onSuccess {
+                    widgetUpdater.requestUpdateAll()
                     closeSheet()
                     _events.send(SettingsEvent.ShowSnackbar("Porcentagens atualizadas."))
                 }
@@ -319,6 +334,9 @@ class SettingsViewModel(
                 }
                 generateDueRecurringExpensesUseCase()
             }.onSuccess { generatedCount ->
+                if (generatedCount > 0) {
+                    widgetUpdater.requestUpdateAll()
+                }
                 val extra = if (generatedCount > 0) " ($generatedCount lançada no ciclo atual)" else ""
                 _events.send(SettingsEvent.ShowSnackbar("Despesa fixa salva$extra."))
             }.onFailure { error ->
@@ -335,8 +353,8 @@ class SettingsViewModel(
     fun toggleRecurringExpenseActive(expenseId: Long, isActive: Boolean) {
         viewModelScope.launch {
             recurringExpenseRepository.setActive(expenseId, isActive)
-            if (isActive) {
-                generateDueRecurringExpensesUseCase()
+            if (isActive && generateDueRecurringExpensesUseCase() > 0) {
+                widgetUpdater.requestUpdateAll()
             }
         }
     }
@@ -351,6 +369,9 @@ class SettingsViewModel(
     fun syncRecurringNow() {
         viewModelScope.launch {
             val count = generateDueRecurringExpensesUseCase()
+            if (count > 0) {
+                widgetUpdater.requestUpdateAll()
+            }
             val msg = if (count == 0) {
                 "Todas as despesas fixas devidas já estão lançadas neste ciclo."
             } else {
@@ -431,6 +452,7 @@ class SettingsViewModel(
             when (val result = processIncomingNotificationUseCase(input)) {
                 is NotificationProcessResult.AutoCategorized -> {
                     result.alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
+                    widgetUpdater.requestUpdateAll()
                     val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues)
                     val alertText = when (result.alertEvent?.alertLevel) {
                         BudgetAlertLevel.EXCEEDED_100 ->
@@ -447,6 +469,7 @@ class SettingsViewModel(
                 }
 
                 is NotificationProcessResult.QueuedAsPending -> {
+                    widgetUpdater.requestUpdateAll()
                     val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues)
                     _events.send(
                         SettingsEvent.ShowSnackbar(
@@ -475,6 +498,49 @@ class SettingsViewModel(
         ProcessIncomingNotificationUseCase.REASON_DUPLICATE ->
             "Duplicata detectada na janela de 2 minutos"
         else -> reason
+    }
+
+    fun prepareEncryptedExport(password: CharArray) {
+        pendingExportPassword?.fill('\u0000')
+        pendingExportPassword = password.copyOf()
+        password.fill('\u0000')
+        closeSheet()
+    }
+
+    fun cancelEncryptedExport() {
+        pendingExportPassword?.fill('\u0000')
+        pendingExportPassword = null
+    }
+
+    fun exportEncryptedJsonToUri(uri: Uri, contentResolver: ContentResolver) {
+        val password = pendingExportPassword ?: return
+        pendingExportPassword = null
+        viewModelScope.launch {
+            localState.value = localState.value.copy(isBusyBackup = true)
+            runCatching {
+                val encryptedContent = withContext(Dispatchers.IO) {
+                    backupManager.exportEncryptedJson(password)
+                }
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(encryptedContent.toByteArray(Charsets.UTF_8))
+                    } ?: error("Não foi possível abrir o arquivo de destino.")
+                }
+            }.onSuccess {
+                password.fill('\u0000')
+                localState.value = localState.value.copy(isBusyBackup = false)
+                _events.send(SettingsEvent.ShowSnackbar("Backup criptografado exportado com sucesso."))
+            }.onFailure { error ->
+                password.fill('\u0000')
+                localState.value = localState.value.copy(isBusyBackup = false)
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        error.message ?: "Erro ao exportar backup criptografado.",
+                        isError = true
+                    )
+                )
+            }
+        }
     }
 
     fun exportJsonToUri(uri: Uri, contentResolver: ContentResolver) {
@@ -513,13 +579,27 @@ class SettingsViewModel(
                         stream.bufferedReader(Charsets.UTF_8).readText()
                     } ?: error("Não foi possível ler o arquivo selecionado.")
                 }
-                BackupManager.decodeAndValidateSnapshot(content).getOrThrow()
+                if (!BackupCrypto.isEncryptedBackup(content)) {
+                    BackupManager.decodeAndValidateSnapshot(content).getOrThrow()
+                }
                 content
-            }.onSuccess { validJson ->
-                localState.value = localState.value.copy(
-                    isBusyBackup = false,
-                    pendingRestoreJson = validJson
-                )
+            }.onSuccess { rawContent ->
+                if (BackupCrypto.isEncryptedBackup(rawContent)) {
+                    localState.value = localState.value.copy(
+                        isBusyBackup = false,
+                        pendingRestoreJson = null,
+                        pendingEncryptedRestoreRaw = rawContent,
+                        encryptedRestoreError = null,
+                        activeSheet = SettingsSheet.RESTORE_ENCRYPTED_PASSWORD
+                    )
+                } else {
+                    localState.value = localState.value.copy(
+                        isBusyBackup = false,
+                        pendingRestoreJson = rawContent,
+                        pendingEncryptedRestoreRaw = null,
+                        encryptedRestoreError = null
+                    )
+                }
             }.onFailure { error ->
                 localState.value = localState.value.copy(isBusyBackup = false)
                 _events.send(
@@ -533,7 +613,16 @@ class SettingsViewModel(
     }
 
     fun cancelRestore() {
-        localState.value = localState.value.copy(pendingRestoreJson = null)
+        localState.value = localState.value.copy(
+            pendingRestoreJson = null,
+            pendingEncryptedRestoreRaw = null,
+            encryptedRestoreError = null,
+            activeSheet = if (localState.value.activeSheet == SettingsSheet.RESTORE_ENCRYPTED_PASSWORD) {
+                null
+            } else {
+                localState.value.activeSheet
+            }
+        )
     }
 
     fun confirmRestore() {
@@ -544,10 +633,11 @@ class SettingsViewModel(
                 isBusyBackup = true
             )
             val result = withContext(Dispatchers.IO) {
-                backupManager.restoreFromJson(json)
+                backupManager.restoreAuto(json)
             }
             localState.value = localState.value.copy(isBusyBackup = false)
             result.onSuccess { summary ->
+                widgetUpdater.requestUpdateAll()
                 _events.send(
                     SettingsEvent.ShowSnackbar(
                         "Backup restaurado: ${summary.categoriesCount} categorias e ${summary.transactionsCount} lançamentos."
@@ -559,6 +649,41 @@ class SettingsViewModel(
                         error.message ?: "Falha ao restaurar backup.",
                         isError = true
                     )
+                )
+            }
+        }
+    }
+
+    fun confirmEncryptedRestore(password: CharArray) {
+        val rawContent = localState.value.pendingEncryptedRestoreRaw ?: run {
+            password.fill('\u0000')
+            return
+        }
+        viewModelScope.launch {
+            localState.value = localState.value.copy(
+                isBusyBackup = true,
+                encryptedRestoreError = null
+            )
+            val result = withContext(Dispatchers.IO) {
+                backupManager.restoreAuto(rawContent = rawContent, password = password)
+            }
+            result.onSuccess { summary ->
+                widgetUpdater.requestUpdateAll()
+                localState.value = localState.value.copy(
+                    isBusyBackup = false,
+                    pendingEncryptedRestoreRaw = null,
+                    encryptedRestoreError = null,
+                    activeSheet = null
+                )
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        "Backup restaurado: ${summary.categoriesCount} categorias e ${summary.transactionsCount} lançamentos."
+                    )
+                )
+            }.onFailure { error ->
+                localState.value = localState.value.copy(
+                    isBusyBackup = false,
+                    encryptedRestoreError = error.message ?: "Senha incorreta ou arquivo inválido."
                 )
             }
         }
@@ -591,6 +716,33 @@ class SettingsViewModel(
         }
     }
 
+    fun exportMonthlyPdfToUri(uri: Uri, contentResolver: ContentResolver) {
+        viewModelScope.launch {
+            localState.value = localState.value.copy(isBusyBackup = true)
+            runCatching {
+                val reportData = withContext(Dispatchers.IO) {
+                    buildMonthlyPdfReportDataUseCase()
+                }
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        monthlyPdfReportGenerator.generate(reportData, stream)
+                    } ?: error("Não foi possível abrir o arquivo PDF de destino.")
+                }
+            }.onSuccess {
+                localState.value = localState.value.copy(isBusyBackup = false)
+                _events.send(SettingsEvent.ShowSnackbar("Relatório PDF exportado com sucesso."))
+            }.onFailure { error ->
+                localState.value = localState.value.copy(isBusyBackup = false)
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        error.message ?: "Erro ao exportar relatório PDF.",
+                        isError = true
+                    )
+                )
+            }
+        }
+    }
+
     fun suggestedBackupFileName(today: LocalDate = LocalDate.now()): String =
         "meraki-finance-backup-%04d-%02d-%02d.json".format(
             Locale.US,
@@ -599,8 +751,23 @@ class SettingsViewModel(
             today.dayOfMonth
         )
 
+    fun suggestedEncryptedBackupFileName(today: LocalDate = LocalDate.now()): String =
+        "meraki-finance-backup-%04d-%02d-%02d.enc.json".format(
+            Locale.US,
+            today.year,
+            today.monthValue,
+            today.dayOfMonth
+        )
+
     fun suggestedCsvFileName(today: LocalDate = LocalDate.now()): String =
         "meraki-finance-extrato-%04d-%02d.csv".format(
+            Locale.US,
+            today.year,
+            today.monthValue
+        )
+
+    fun suggestedPdfFileName(today: LocalDate = LocalDate.now()): String =
+        "meraki-finance-relatorio-%04d-%02d.pdf".format(
             Locale.US,
             today.year,
             today.monthValue

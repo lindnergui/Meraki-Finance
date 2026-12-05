@@ -18,8 +18,8 @@ android {
         applicationId = "com.meraki.financas"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -132,6 +132,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.glance.appwidget)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

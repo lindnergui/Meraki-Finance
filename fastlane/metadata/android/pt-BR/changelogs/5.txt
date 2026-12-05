@@ -1,0 +1,5 @@
+Meraki Finance v0.5.0:
+• Widgets nativos Jetpack Glance na tela inicial (versão Compacta com saldo + botão "+" e versão Orçamento com progresso por categoria), respeitando o Modo Privacidade.
+• Ritmo do Mês (Pace Marker) nas barras de progresso de gastos e sugestão de ritmo diário livre no Dashboard.
+• Backup criptografado com senha 100% offline via AES-256-GCM (PBKDF2-HMAC-SHA256) com opção rápida de escolha na exportação e restauração automática.
+• Exportação de Relatório Mensal em PDF nativo (A4 paginado) disponível na aba Análises e nos Ajustes.

@@ -41,6 +41,9 @@ import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.MonthlyHistoryPoint
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.CyclePaceCalculator
+import com.meraki.financas.domain.util.CyclePaceInfo
+import com.meraki.financas.domain.util.SpendingPaceStatus
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.theme.MerakiAcidLime
@@ -65,6 +68,7 @@ private val DONUT_PALETTE = listOf(
 @Composable
 fun BudgetVsActualChart(
     categories: List<CategoryBudgetSummary>,
+    cyclePace: CyclePaceInfo? = null,
     hideValues: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -118,20 +122,49 @@ fun BudgetVsActualChart(
                 else -> customOrDefaultColor
             }
 
+            val paceStatus = if (cyclePace != null) {
+                CyclePaceCalculator.evaluateCategoryPace(
+                    usageRatio = summary.usageRatio,
+                    pace = cyclePace,
+                    type = summary.category.type
+                )
+            } else {
+                null
+            }
+            val showFastPaceHint = paceStatus == SpendingPaceStatus.FAST_PACE &&
+                summary.alertLevel != BudgetAlertLevel.EXCEEDED_100
+            val showPaceMarker = cyclePace?.isCurrentCycle == true &&
+                summary.category.type == CategoryType.EXPENSE &&
+                animatedTarget > 0f
+
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = summary.category.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MerakiTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = summary.category.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MerakiTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (showFastPaceHint) {
+                            Text(
+                                text = "· Ritmo alto",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MerakiAlertWarning,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues)} / ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues)}",
@@ -179,6 +212,18 @@ fun BudgetVsActualChart(
                             topLeft = Offset(0f, secondY),
                             size = Size(size.width * animatedActual, barHeight),
                             cornerRadius = radius
+                        )
+                    }
+                    val activePace = cyclePace?.takeIf { showPaceMarker }
+                    if (activePace != null) {
+                        val markerWidth = 2.dp.toPx()
+                        val markerX = (size.width * animatedTarget * activePace.elapsedRatio)
+                            .coerceIn(markerWidth / 2f, (size.width - markerWidth / 2f).coerceAtLeast(markerWidth / 2f))
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.85f),
+                            topLeft = Offset(markerX - (markerWidth / 2f), secondY - 1.dp.toPx()),
+                            size = Size(markerWidth, barHeight + 2.dp.toPx()),
+                            cornerRadius = CornerRadius(markerWidth / 2f, markerWidth / 2f)
                         )
                     }
                 }

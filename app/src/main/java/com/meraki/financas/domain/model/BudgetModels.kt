@@ -2,6 +2,7 @@ package com.meraki.financas.domain.model
 
 import com.meraki.financas.data.local.entity.CategoryEntity
 import com.meraki.financas.domain.util.BillingCyclePeriod
+import com.meraki.financas.domain.util.CyclePaceInfo
 
 data class CategoryBudgetSummary(
     val category: CategoryEntity,
@@ -20,7 +21,16 @@ data class MonthlyBudgetOverview(
     val remainingCents: Long,
     val overallUsagePercent: Double,
     val categories: List<CategoryBudgetSummary>,
-    val pendingCount: Int
+    val pendingCount: Int,
+    val cyclePace: CyclePaceInfo = CyclePaceInfo(
+        isCurrentCycle = false,
+        daysElapsed = 0,
+        totalDays = 30,
+        daysRemaining = 0,
+        elapsedRatio = 0f,
+        elapsedPercent = 0
+    ),
+    val suggestedDailyExpenseCents: Long? = null
 )
 
 data class BudgetAlertEvent(

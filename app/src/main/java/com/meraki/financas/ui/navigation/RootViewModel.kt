@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.usecase.GenerateDueRecurringExpensesUseCase
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,18 +25,23 @@ data class RootUiState(
 class RootViewModel(
     budgetRepository: BudgetRepository,
     transactionRepository: TransactionRepository,
-    private val generateDueRecurringExpensesUseCase: GenerateDueRecurringExpensesUseCase
+    private val generateDueRecurringExpensesUseCase: GenerateDueRecurringExpensesUseCase,
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
 ) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            generateDueRecurringExpensesUseCase()
+            if (generateDueRecurringExpensesUseCase() > 0) {
+                widgetUpdater.requestUpdateAll()
+            }
         }
     }
 
     fun syncRecurringExpenses() {
         viewModelScope.launch {
-            generateDueRecurringExpensesUseCase()
+            if (generateDueRecurringExpensesUseCase() > 0) {
+                widgetUpdater.requestUpdateAll()
+            }
         }
     }
 
