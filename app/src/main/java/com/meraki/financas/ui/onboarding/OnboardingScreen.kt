@@ -52,17 +52,24 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
@@ -72,7 +79,9 @@ import com.meraki.financas.ui.components.MerakiBackground
 import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiHighlightCard
+import com.meraki.financas.ui.components.MerakiMonogramLogo
 import com.meraki.financas.ui.components.MerakiPillButton
+import com.meraki.financas.ui.components.UserAvatarBadge
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiAlertWarning
@@ -155,6 +164,7 @@ fun OnboardingScreen(
                 when (step) {
                     0 -> IncomeStepContent(
                         uiState = uiState,
+                        onUserNameChange = viewModel::updateUserName,
                         onAddSource = viewModel::addIncomeDraft,
                         onRemoveSource = viewModel::removeIncomeDraft,
                         onNameChange = viewModel::updateIncomeName,
@@ -248,6 +258,8 @@ private fun OnboardingTopProgress(
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                 }
+                MerakiMonogramLogo(modifier = Modifier.size(28.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "meraki",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -285,6 +297,7 @@ private fun OnboardingTopProgress(
 @Composable
 private fun IncomeStepContent(
     uiState: OnboardingUiState,
+    onUserNameChange: (String) -> Unit,
     onAddSource: () -> Unit,
     onRemoveSource: (Int) -> Unit,
     onNameChange: (Int, String) -> Unit,
@@ -309,6 +322,50 @@ private fun IncomeStepContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MerakiTextSecondary
                 )
+            }
+        }
+
+        item {
+            MerakiCard(contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    UserAvatarBadge(
+                        userName = uiState.userName,
+                        badgeKey = BudgetPreferences.AVATAR_BADGE_INITIALS,
+                        size = 44.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        OutlinedTextField(
+                            value = uiState.userName,
+                            onValueChange = onUserNameChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Como você quer ser chamado?") },
+                            placeholder = { Text("Ex.: Guilherme") },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MerakiSurfaceElevated,
+                                unfocusedContainerColor = MerakiSurfaceElevated,
+                                focusedBorderColor = MerakiAcidLime,
+                                unfocusedBorderColor = MerakiBorder,
+                                focusedTextColor = MerakiTextPrimary,
+                                unfocusedTextColor = MerakiTextPrimary,
+                                focusedLabelColor = MerakiAcidLime,
+                                unfocusedLabelColor = MerakiTextSecondary,
+                                cursorColor = MerakiAcidLime
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Opcional · salvo apenas neste celular",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MerakiTextSecondary
+                        )
+                    }
+                }
             }
         }
 
@@ -449,6 +506,14 @@ private fun AllocationStepContent(
     onStepPercentage: (Long, Int) -> Unit
 ) {
     val isExact = uiState.totalPercentage == 100
+    val haptic = LocalHapticFeedback.current
+    var previousTotal by remember { mutableIntStateOf(uiState.totalPercentage) }
+    LaunchedEffect(uiState.totalPercentage) {
+        if (uiState.totalPercentage == 100 && previousTotal != 100) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+        previousTotal = uiState.totalPercentage
+    }
     val delta = uiState.percentageDelta
     val statusText = when {
         isExact -> "Total alocado: 100%"

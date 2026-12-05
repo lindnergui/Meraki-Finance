@@ -3,6 +3,7 @@ package com.meraki.financas.data.backup
 import com.meraki.financas.data.local.entity.CategoryEntity
 import com.meraki.financas.data.local.entity.SubcategoryEntity
 import com.meraki.financas.data.local.entity.TransactionEntity
+import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.model.TransactionStatus
@@ -25,7 +26,13 @@ class BackupSerializationTest {
             billingCycleStartDay = 5,
             alertsEnabled = true,
             warningThresholdPercent = 80,
-            monitoredPackages = listOf("com.nu.production", "com.itau")
+            monitoredPackages = listOf("com.nu.production", "com.itau"),
+            userName = "Guilherme",
+            userAvatarBadge = BudgetPreferences.AVATAR_BADGE_LEAF,
+            hideValues = true,
+            biometricLockEnabled = true,
+            lockTimeoutSeconds = 60,
+            blockScreenshots = true
         ),
         incomeSources = listOf(
             BackupIncomeSourceDto(
@@ -76,6 +83,42 @@ class BackupSerializationTest {
 
         assertTrue(decodedResult.isSuccess)
         assertEquals(original, decodedResult.getOrThrow())
+    }
+
+    @Test
+    fun `decodifica backup v0_1_0 sem os novos campos de perfil e seguranca mantendo defaults`() {
+        val legacyV010Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAt": 1797000000000,
+              "preferences": {
+                "onboardingCompleted": true,
+                "billingCycleStartDay": 5,
+                "alertsEnabled": true,
+                "warningThresholdPercent": 80,
+                "monitoredPackages": ["com.nu.production"]
+              },
+              "incomeSources": [],
+              "categories": [
+                {"id": 1, "name": "Custos Fixos", "percentage": 50, "type": "EXPENSE", "iconKey": "home", "displayOrder": 0},
+                {"id": 2, "name": "Liberdade Financeira", "percentage": 50, "type": "GOAL", "iconKey": "trending_up", "displayOrder": 1}
+              ],
+              "subcategories": [],
+              "keywordRules": [],
+              "transactions": []
+            }
+        """.trimIndent()
+
+        val result = BackupManager.decodeAndValidateSnapshot(legacyV010Json)
+        assertTrue(result.isSuccess)
+
+        val prefs = result.getOrThrow().preferences
+        assertEquals("", prefs.userName)
+        assertEquals(BudgetPreferences.AVATAR_BADGE_INITIALS, prefs.userAvatarBadge)
+        assertEquals(false, prefs.hideValues)
+        assertEquals(false, prefs.biometricLockEnabled)
+        assertEquals(0, prefs.lockTimeoutSeconds)
+        assertEquals(false, prefs.blockScreenshots)
     }
 
     @Test

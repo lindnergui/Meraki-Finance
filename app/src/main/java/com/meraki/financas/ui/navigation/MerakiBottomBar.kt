@@ -38,12 +38,12 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiBackground
-import com.meraki.financas.ui.theme.MerakiBorder
 import com.meraki.financas.ui.theme.MerakiOnAcidLime
 import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiTextSecondary
 
 private val MerakiBottomBarContainerColor = Color(0xFF141613)
+private val MerakiBottomBarBorderColor = Color(0xFF262A23)
 
 @Composable
 fun MerakiBottomBar(
@@ -70,7 +70,7 @@ fun MerakiBottomBar(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             color = MerakiBottomBarContainerColor,
-            border = BorderStroke(1.dp, MerakiBorder),
+            border = BorderStroke(1.dp, MerakiBottomBarBorderColor),
             shadowElevation = 8.dp
         ) {
             Row(

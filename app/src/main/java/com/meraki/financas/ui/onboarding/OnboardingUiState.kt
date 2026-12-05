@@ -28,6 +28,7 @@ data class OnboardingUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val currentStep: Int = 0,
+    val userName: String = "",
     val incomeDrafts: List<IncomeDraft> = listOf(
         IncomeDraft(localId = 1, name = "Salário", amountCents = 0L)
     ),

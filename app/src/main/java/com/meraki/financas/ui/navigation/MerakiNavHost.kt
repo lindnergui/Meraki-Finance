@@ -35,7 +35,11 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun MerakiNavHost(
+    isLocked: Boolean = false,
     navigateToPendingTrigger: Int = 0,
+    openAddTransactionTrigger: Int = 0,
+    onPendingNavigationConsumed: () -> Unit = {},
+    onAddTransactionTriggerConsumed: () -> Unit = {},
     navController: NavHostController = rememberNavController(),
     rootViewModel: RootViewModel = koinViewModel()
 ) {
@@ -43,9 +47,26 @@ fun MerakiNavHost(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
-    LaunchedEffect(navigateToPendingTrigger, rootState.isLoading, rootState.onboardingCompleted) {
-        if (navigateToPendingTrigger > 0 && !rootState.isLoading && rootState.onboardingCompleted) {
+    LaunchedEffect(
+        navigateToPendingTrigger,
+        isLocked,
+        rootState.isLoading,
+        rootState.onboardingCompleted
+    ) {
+        if (navigateToPendingTrigger > 0 && !isLocked && !rootState.isLoading && rootState.onboardingCompleted) {
             navigateToTopLevelTab(navController, MerakiTopLevelTab.PENDING)
+            onPendingNavigationConsumed()
+        }
+    }
+
+    LaunchedEffect(
+        openAddTransactionTrigger,
+        isLocked,
+        rootState.isLoading,
+        rootState.onboardingCompleted
+    ) {
+        if (openAddTransactionTrigger > 0 && !isLocked && !rootState.isLoading && rootState.onboardingCompleted) {
+            navigateToTopLevelTab(navController, MerakiTopLevelTab.HOME)
         }
     }
 
@@ -112,6 +133,8 @@ fun MerakiNavHost(
                 composable<DashboardRoute> {
                     DashboardScreen(
                         contentPadding = screenPadding,
+                        openAddTransactionTrigger = if (isLocked) 0 else openAddTransactionTrigger,
+                        onOpenAddTransactionConsumed = onAddTransactionTriggerConsumed,
                         onOpenPending = {
                             navigateToTopLevelTab(navController, MerakiTopLevelTab.PENDING)
                         }

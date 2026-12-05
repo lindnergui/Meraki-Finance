@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
+import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiBorder
@@ -101,7 +102,10 @@ fun AnalyticsScreen(
                     color = MerakiTextSecondary
                 )
                 Spacer(modifier = Modifier.height(14.dp))
-                BudgetVsActualChart(categories = overview.monthlyOverview.categories)
+                BudgetVsActualChart(
+                    categories = overview.monthlyOverview.categories,
+                    hideValues = uiState.hideValues
+                )
             }
         }
 
@@ -115,7 +119,8 @@ fun AnalyticsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 CategoryDonutChart(
                     categories = overview.monthlyOverview.categories,
-                    totalSpentCents = overview.monthlyOverview.totalSpentCents
+                    totalSpentCents = overview.monthlyOverview.totalSpentCents,
+                    hideValues = uiState.hideValues
                 )
             }
         }
@@ -131,6 +136,7 @@ fun AnalyticsScreen(
                 SixMonthHistoryChart(
                     history = overview.monthlyHistory,
                     selectedIndex = uiState.selectedHistoryIndex,
+                    hideValues = uiState.hideValues,
                     onSelectIndex = viewModel::selectHistoryIndex
                 )
             }
@@ -164,7 +170,8 @@ fun AnalyticsScreen(
                                         subtitle = item.categoryName,
                                         amountCents = item.spentCents,
                                         sharePercent = item.sharePercent,
-                                        iconKey = item.categoryIconKey
+                                        iconKey = item.categoryIconKey,
+                                        hideValues = uiState.hideValues
                                     )
                                 }
                             }
@@ -182,7 +189,8 @@ fun AnalyticsScreen(
                                         subtitle = "${item.transactionCount} lançamento(s)",
                                         amountCents = item.spentCents,
                                         sharePercent = item.sharePercent,
-                                        iconKey = null
+                                        iconKey = null,
+                                        hideValues = uiState.hideValues
                                     )
                                 }
                             }
@@ -317,7 +325,8 @@ private fun RankedSpendRow(
     subtitle: String,
     amountCents: Long,
     sharePercent: Double,
-    iconKey: String?
+    iconKey: String?,
+    hideValues: Boolean
 ) {
     val fraction = (sharePercent.toFloat() / 100f).coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -367,10 +376,12 @@ private fun RankedSpendRow(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            Text(
-                text = CurrencyFormatter.formatCents(amountCents),
+            MaskedAmountText(
+                amountCents = amountCents,
+                hideValues = hideValues,
                 style = MaterialTheme.typography.titleSmall,
-                color = MerakiAcidLime
+                color = MerakiAcidLime,
+                contentAlignment = Alignment.CenterEnd
             )
         }
 

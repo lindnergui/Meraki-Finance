@@ -2,8 +2,6 @@ package com.meraki.financas.ui.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.meraki.financas.data.local.entity.CategoryWithSubcategories
-import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.BudgetAlertLevel
@@ -26,6 +24,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+private data class DashboardSheetState(
+    val selectedCategoryId: Long? = null,
+    val selectedTransactionId: Long? = null,
+    val isAddSheetVisible: Boolean = false,
+    val isEditProfileSheetVisible: Boolean = false
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModel(
     private val observeMonthlyBudgetUseCase: ObserveMonthlyBudgetUseCase,
@@ -38,9 +43,7 @@ class DashboardViewModel(
 ) : ViewModel() {
 
     private val monthOffset = MutableStateFlow(0)
-    private val selectedCategoryId = MutableStateFlow<Long?>(null)
-    private val selectedTransactionId = MutableStateFlow<Long?>(null)
-    private val isAddSheetVisible = MutableStateFlow(false)
+    private val sheetState = MutableStateFlow(DashboardSheetState())
 
     private val _events = Channel<DashboardEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -55,10 +58,9 @@ class DashboardViewModel(
                         startMillis = overview.period.startMillis,
                         endMillis = overview.period.endMillis
                     ),
-                    selectedCategoryId,
-                    selectedTransactionId,
-                    isAddSheetVisible
-                ) { categoriesWithSubs, confirmedTransactions, openCategoryId, openTxId, addVisible ->
+                    budgetRepository.settingsFlow,
+                    sheetState
+                ) { categoriesWithSubs, confirmedTransactions, settings, sheets ->
                     val categoryMap = categoriesWithSubs.associateBy { it.category.id }
                     val subcategoryMap = categoriesWithSubs
                         .flatMap { it.subcategories }
@@ -75,7 +77,7 @@ class DashboardViewModel(
                         )
                     }
 
-                    val categoryDetail = openCategoryId?.let { catId ->
+                    val categoryDetail = sheets.selectedCategoryId?.let { catId ->
                         buildCategoryDetailState(
                             categoryId = catId,
                             overview = overview,
@@ -83,7 +85,7 @@ class DashboardViewModel(
                         )
                     }
 
-                    val transactionDetail = openTxId?.let { txId ->
+                    val transactionDetail = sheets.selectedTransactionId?.let { txId ->
                         transactionItems.firstOrNull { it.transaction.id == txId }
                     }
 
@@ -95,7 +97,11 @@ class DashboardViewModel(
                         recentTransactions = transactionItems.take(MAX_RECENT_TRANSACTIONS),
                         selectedCategoryDetail = categoryDetail,
                         selectedTransactionForDetail = transactionDetail,
-                        isAddTransactionSheetVisible = addVisible
+                        isAddTransactionSheetVisible = sheets.isAddSheetVisible,
+                        isEditProfileSheetVisible = sheets.isEditProfileSheetVisible,
+                        userName = settings.userName,
+                        userAvatarBadge = settings.userAvatarBadge,
+                        hideValues = settings.hideValues
                     )
                 }
             }
@@ -108,38 +114,59 @@ class DashboardViewModel(
 
     fun previousMonth() {
         monthOffset.update { it - 1 }
-        selectedCategoryId.value = null
-        selectedTransactionId.value = null
+        sheetState.update { it.copy(selectedCategoryId = null, selectedTransactionId = null) }
     }
 
     fun nextMonth() {
         monthOffset.update { (it + 1).coerceAtMost(0) }
-        selectedCategoryId.value = null
-        selectedTransactionId.value = null
+        sheetState.update { it.copy(selectedCategoryId = null, selectedTransactionId = null) }
+    }
+
+    fun toggleHideValues() {
+        viewModelScope.launch {
+            budgetRepository.toggleHideValues()
+        }
     }
 
     fun openCategoryDetail(categoryId: Long) {
-        selectedCategoryId.value = categoryId
+        sheetState.update { it.copy(selectedCategoryId = categoryId) }
     }
 
     fun closeCategoryDetail() {
-        selectedCategoryId.value = null
+        sheetState.update { it.copy(selectedCategoryId = null) }
     }
 
     fun openTransactionDetail(transactionId: Long) {
-        selectedTransactionId.value = transactionId
+        sheetState.update { it.copy(selectedTransactionId = transactionId) }
     }
 
     fun closeTransactionDetail() {
-        selectedTransactionId.value = null
+        sheetState.update { it.copy(selectedTransactionId = null) }
     }
 
     fun openAddTransactionSheet() {
-        isAddSheetVisible.value = true
+        sheetState.update { it.copy(isAddSheetVisible = true) }
     }
 
     fun closeAddTransactionSheet() {
-        isAddSheetVisible.value = false
+        sheetState.update { it.copy(isAddSheetVisible = false) }
+    }
+
+    fun openEditProfileSheet() {
+        sheetState.update { it.copy(isEditProfileSheetVisible = true) }
+    }
+
+    fun closeEditProfileSheet() {
+        sheetState.update { it.copy(isEditProfileSheetVisible = false) }
+    }
+
+    fun saveProfile(userName: String, avatarBadge: String) {
+        viewModelScope.launch {
+            budgetRepository.setUserName(userName)
+            budgetRepository.setUserAvatarBadge(avatarBadge)
+            sheetState.update { it.copy(isEditProfileSheetVisible = false) }
+            _events.send(DashboardEvent.ShowSnackbar("Perfil atualizado."))
+        }
     }
 
     fun addManualTransaction(
@@ -162,7 +189,7 @@ class DashboardViewModel(
                     timestamp = timestamp,
                     notes = notes
                 )
-                isAddSheetVisible.value = false
+                sheetState.update { it.copy(isAddSheetVisible = false) }
 
                 val txLocalDate = Instant.ofEpochMilli(timestamp)
                     .atZone(zoneIdProvider())
@@ -172,6 +199,8 @@ class DashboardViewModel(
                     referenceDate = txLocalDate
                 )
             }.onSuccess { alertEvent ->
+                val hideValues = uiState.value.hideValues
+                val formattedAmount = CurrencyFormatter.formatOrMask(amountCents, hideValues)
                 if (alertEvent != null) {
                     notificationHelper.notifyBudgetAlert(alertEvent)
                     val percentFormatted = CurrencyFormatter.formatPercentage(alertEvent.usagePercent)
@@ -181,7 +210,7 @@ class DashboardViewModel(
                         BudgetAlertLevel.WARNING_80 ->
                             "Atenção: ${alertEvent.categoryName} atingiu $percentFormatted do teto."
                         else ->
-                            "Lançamento salvo em ${CurrencyFormatter.formatCents(amountCents)}"
+                            "Lançamento salvo: $formattedAmount"
                     }
                     _events.send(
                         DashboardEvent.ShowSnackbar(
@@ -193,7 +222,7 @@ class DashboardViewModel(
                 } else {
                     _events.send(
                         DashboardEvent.ShowSnackbar(
-                            message = "Lançamento salvo: ${CurrencyFormatter.formatCents(amountCents)}"
+                            message = "Lançamento salvo: $formattedAmount"
                         )
                     )
                 }
@@ -211,8 +240,12 @@ class DashboardViewModel(
     fun deleteTransaction(transactionId: Long) {
         viewModelScope.launch {
             transactionRepository.deleteById(transactionId)
-            if (selectedTransactionId.value == transactionId) {
-                selectedTransactionId.value = null
+            sheetState.update { current ->
+                if (current.selectedTransactionId == transactionId) {
+                    current.copy(selectedTransactionId = null)
+                } else {
+                    current
+                }
             }
             _events.send(DashboardEvent.ShowSnackbar("Lançamento excluído."))
         }

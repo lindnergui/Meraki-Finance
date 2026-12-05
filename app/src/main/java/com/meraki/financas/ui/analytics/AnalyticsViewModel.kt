@@ -2,6 +2,7 @@ package com.meraki.financas.ui.analytics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.domain.usecase.ObserveAnalyticsUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,7 @@ import java.time.LocalDate
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnalyticsViewModel(
     private val observeAnalyticsUseCase: ObserveAnalyticsUseCase,
+    private val budgetRepository: BudgetRepository,
     private val dateProvider: () -> LocalDate = { LocalDate.now() }
 ) : ViewModel() {
 
@@ -28,9 +30,10 @@ class AnalyticsViewModel(
             val referenceDate = dateProvider().plusMonths(offset.toLong())
             combine(
                 observeAnalyticsUseCase(referenceDate),
+                budgetRepository.settingsFlow,
                 selectedHistoryIndex,
                 selectedBreakdownTab
-            ) { overview, historyIndex, tab ->
+            ) { overview, settings, historyIndex, tab ->
                 val safeIndex = historyIndex.coerceIn(
                     0,
                     (overview.monthlyHistory.size - 1).coerceAtLeast(0)
@@ -40,7 +43,8 @@ class AnalyticsViewModel(
                     monthOffset = offset,
                     overview = overview,
                     selectedHistoryIndex = safeIndex,
-                    selectedBreakdownTab = tab
+                    selectedBreakdownTab = tab,
+                    hideValues = settings.hideValues
                 )
             }
         }

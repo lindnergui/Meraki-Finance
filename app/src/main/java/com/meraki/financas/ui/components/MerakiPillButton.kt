@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,8 +58,8 @@ fun MerakiPillButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
-            disabledContainerColor = containerColor.copy(alpha = 0.35f),
-            disabledContentColor = if (isPrimary) MerakiOnAcidLime.copy(alpha = 0.6f) else MerakiTextSecondary
+            disabledContainerColor = Color(0xFF232720),
+            disabledContentColor = Color(0xFF6E746B)
         ),
         elevation = ButtonDefaults.buttonElevation(
             defaultElevation = 0.dp,

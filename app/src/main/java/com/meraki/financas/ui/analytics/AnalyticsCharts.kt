@@ -41,6 +41,7 @@ import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.MonthlyHistoryPoint
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiAlertWarning
@@ -63,6 +64,7 @@ private val DONUT_PALETTE = listOf(
 @Composable
 fun BudgetVsActualChart(
     categories: List<CategoryBudgetSummary>,
+    hideValues: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val maxReferenceCents = categories
@@ -130,7 +132,7 @@ fun BudgetVsActualChart(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "${CurrencyFormatter.formatCents(summary.spentCents)} / ${CurrencyFormatter.formatCents(summary.allocatedCents)}",
+                        text = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues)} / ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MerakiTextSecondary
                     )
@@ -187,6 +189,7 @@ fun BudgetVsActualChart(
 fun CategoryDonutChart(
     categories: List<CategoryBudgetSummary>,
     totalSpentCents: Long,
+    hideValues: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val sweepProgress by animateFloatAsState(
@@ -256,10 +259,12 @@ fun CategoryDonutChart(
                     color = MerakiTextSecondary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = CurrencyFormatter.formatCents(totalSpentCents),
+                MaskedAmountText(
+                    amountCents = totalSpentCents,
+                    hideValues = hideValues,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = if (totalSpentCents > 0L) MerakiTextPrimary else MerakiTextSecondary
+                    color = if (totalSpentCents > 0L) MerakiTextPrimary else MerakiTextSecondary,
+                    contentAlignment = Alignment.Center
                 )
             }
         }
@@ -308,10 +313,12 @@ fun CategoryDonutChart(
                             style = MaterialTheme.typography.labelSmall,
                             color = MerakiTextSecondary
                         )
-                        Text(
-                            text = CurrencyFormatter.formatCents(summary.spentCents),
+                        MaskedAmountText(
+                            amountCents = summary.spentCents,
+                            hideValues = hideValues,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MerakiTextPrimary
+                            color = MerakiTextPrimary,
+                            contentAlignment = Alignment.CenterEnd
                         )
                     }
                 }
@@ -324,6 +331,7 @@ fun CategoryDonutChart(
 fun SixMonthHistoryChart(
     history: List<MonthlyHistoryPoint>,
     selectedIndex: Int,
+    hideValues: Boolean = false,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -361,10 +369,12 @@ fun SixMonthHistoryChart(
                         color = MerakiTextSecondary
                     )
                 }
-                Text(
-                    text = CurrencyFormatter.formatCents(selectedPoint.spentCents),
+                MaskedAmountText(
+                    amountCents = selectedPoint.spentCents,
+                    hideValues = hideValues,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MerakiTextPrimary
+                    color = MerakiTextPrimary,
+                    contentAlignment = Alignment.CenterEnd
                 )
             }
         }

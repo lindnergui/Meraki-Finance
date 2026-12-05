@@ -1,5 +1,10 @@
 package com.meraki.financas.ui.dashboard
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +30,8 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -48,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,10 +66,14 @@ import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.GreetingFormatter
 import com.meraki.financas.ui.components.BudgetProgressBar
 import com.meraki.financas.ui.components.CategoryIconMapper
+import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiHighlightCard
+import com.meraki.financas.ui.components.UserAvatarBadge
+import com.meraki.financas.ui.settings.EditProfileSheet
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiAlertWarning
@@ -73,6 +86,7 @@ import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
 import org.koin.androidx.compose.koinViewModel
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
 
@@ -86,11 +100,21 @@ fun DashboardScreen(
     contentPadding: PaddingValues,
     onOpenPending: () -> Unit,
     modifier: Modifier = Modifier,
+    openAddTransactionTrigger: Int = 0,
+    onOpenAddTransactionConsumed: () -> Unit = {},
     viewModel: DashboardViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var lastSnackbarStyle by remember { mutableStateOf<DashboardEvent.ShowSnackbar?>(null) }
+    val haptic = LocalHapticFeedback.current
+
+    LaunchedEffect(openAddTransactionTrigger) {
+        if (openAddTransactionTrigger > 0) {
+            viewModel.openAddTransactionSheet()
+            onOpenAddTransactionConsumed()
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -131,8 +155,16 @@ fun DashboardScreen(
             ) {
                 item {
                     DashboardHeader(
+                        userName = uiState.userName,
+                        userAvatarBadge = uiState.userAvatarBadge,
+                        hideValues = uiState.hideValues,
                         periodLabel = overview.period.labelPtBr,
                         canGoNextMonth = uiState.canGoNextMonth,
+                        onAvatarClick = viewModel::openEditProfileSheet,
+                        onToggleHideValues = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.toggleHideValues()
+                        },
                         onPreviousMonth = viewModel::previousMonth,
                         onNextMonth = viewModel::nextMonth
                     )
@@ -141,14 +173,16 @@ fun DashboardScreen(
                 item {
                     HeroBalanceSection(
                         remainingCents = overview.remainingCents,
-                        overallUsagePercent = overview.overallUsagePercent
+                        overallUsagePercent = overview.overallUsagePercent,
+                        hideValues = uiState.hideValues
                     )
                 }
 
                 item {
                     SummaryCardsRow(
                         totalIncomeCents = overview.totalIncomeCents,
-                        totalSpentCents = overview.totalSpentCents
+                        totalSpentCents = overview.totalSpentCents,
+                        hideValues = uiState.hideValues
                     )
                 }
 
@@ -172,6 +206,7 @@ fun DashboardScreen(
                 items(overview.categories, key = { it.category.id }) { categorySummary ->
                     CategoryBudgetCard(
                         summary = categorySummary,
+                        hideValues = uiState.hideValues,
                         onClick = { viewModel.openCategoryDetail(categorySummary.category.id) }
                     )
                 }
@@ -205,6 +240,7 @@ fun DashboardScreen(
                     items(uiState.recentTransactions, key = { it.transaction.id }) { item ->
                         RecentTransactionRow(
                             item = item,
+                            hideValues = uiState.hideValues,
                             formattedDate = formatTransactionDateTime(item.transaction.timestamp),
                             onClick = { viewModel.openTransactionDetail(item.transaction.id) }
                         )
@@ -265,6 +301,7 @@ fun DashboardScreen(
     uiState.selectedCategoryDetail?.let { detailState ->
         CategoryDetailSheet(
             detailState = detailState,
+            hideValues = uiState.hideValues,
             formatDateTime = ::formatTransactionDateTime,
             onDeleteTransaction = viewModel::deleteTransaction,
             onDismiss = viewModel::closeCategoryDetail
@@ -274,14 +311,34 @@ fun DashboardScreen(
     if (uiState.isAddTransactionSheetVisible) {
         AddTransactionSheet(
             categoriesWithSubcategories = uiState.categoriesWithSubcategories,
-            onSave = viewModel::addManualTransaction,
+            onSave = { amountCents, merchantName, categoryId, subcategoryId, timestamp, notes ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.addManualTransaction(
+                    amountCents = amountCents,
+                    merchantName = merchantName,
+                    categoryId = categoryId,
+                    subcategoryId = subcategoryId,
+                    timestamp = timestamp,
+                    notes = notes
+                )
+            },
             onDismiss = viewModel::closeAddTransactionSheet
+        )
+    }
+
+    if (uiState.isEditProfileSheetVisible) {
+        EditProfileSheet(
+            initialUserName = uiState.userName,
+            initialAvatarBadge = uiState.userAvatarBadge,
+            onSave = viewModel::saveProfile,
+            onDismiss = viewModel::closeEditProfileSheet
         )
     }
 
     uiState.selectedTransactionForDetail?.let { txItem ->
         TransactionActionDialog(
             item = txItem,
+            hideValues = uiState.hideValues,
             formattedDate = formatTransactionDateTime(txItem.transaction.timestamp),
             onDelete = { viewModel.deleteTransaction(txItem.transaction.id) },
             onDismiss = viewModel::closeTransactionDetail
@@ -291,59 +348,122 @@ fun DashboardScreen(
 
 @Composable
 private fun DashboardHeader(
+    userName: String,
+    userAvatarBadge: String,
+    hideValues: Boolean,
     periodLabel: String,
     canGoNextMonth: Boolean,
+    onAvatarClick: () -> Unit,
+    onToggleHideValues: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit
 ) {
+    val greeting = remember(userName) {
+        GreetingFormatter.formatGreeting(LocalTime.now().hour, userName)
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "meraki",
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            color = MerakiAcidLime
-        )
-
-        Surface(
-            shape = CircleShape,
-            color = MerakiSurface,
-            border = BorderStroke(1.dp, MerakiBorder)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            UserAvatarBadge(
+                userName = userName,
+                badgeKey = userAvatarBadge,
+                size = 36.dp,
+                onClick = onAvatarClick
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MerakiTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "meraki",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MerakiAcidLime
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                onClick = onToggleHideValues,
+                shape = CircleShape,
+                color = MerakiSurface,
+                border = BorderStroke(1.dp, MerakiBorder),
+                modifier = Modifier.size(36.dp)
             ) {
-                IconButton(
-                    onClick = onPreviousMonth,
-                    modifier = Modifier.size(32.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Mês anterior",
-                        tint = MerakiTextPrimary,
+                        imageVector = if (hideValues) {
+                            Icons.Rounded.VisibilityOff
+                        } else {
+                            Icons.Rounded.Visibility
+                        },
+                        contentDescription = if (hideValues) "Mostrar valores" else "Ocultar valores",
+                        tint = if (hideValues) MerakiAcidLime else MerakiTextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Text(
-                    text = periodLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MerakiTextPrimary,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                IconButton(
-                    onClick = onNextMonth,
-                    enabled = canGoNextMonth,
-                    modifier = Modifier.size(32.dp)
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = MerakiSurface,
+                border = BorderStroke(1.dp, MerakiBorder)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Próximo mês",
-                        tint = if (canGoNextMonth) MerakiTextPrimary else MerakiTextSecondary.copy(alpha = 0.35f),
-                        modifier = Modifier.size(18.dp)
+                    IconButton(
+                        onClick = onPreviousMonth,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Mês anterior",
+                            tint = MerakiTextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = periodLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MerakiTextPrimary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
+                    IconButton(
+                        onClick = onNextMonth,
+                        enabled = canGoNextMonth,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Próximo mês",
+                            tint = if (canGoNextMonth) {
+                                MerakiTextPrimary
+                            } else {
+                                MerakiTextSecondary.copy(alpha = 0.35f)
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -353,7 +473,8 @@ private fun DashboardHeader(
 @Composable
 private fun HeroBalanceSection(
     remainingCents: Long,
-    overallUsagePercent: Double
+    overallUsagePercent: Double,
+    hideValues: Boolean
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -362,15 +483,14 @@ private fun HeroBalanceSection(
             color = MerakiTextSecondary
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = CurrencyFormatter.formatCents(remainingCents),
+        MaskedAmountText(
+            amountCents = remainingCents,
+            hideValues = hideValues,
             style = MaterialTheme.typography.displayLarge.copy(
                 fontSize = 40.sp,
                 lineHeight = 46.sp
             ),
-            color = if (remainingCents < 0L) MerakiAlertCritical else MerakiTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = if (remainingCents < 0L) MerakiAlertCritical else MerakiTextPrimary
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -384,7 +504,8 @@ private fun HeroBalanceSection(
 @Composable
 private fun SummaryCardsRow(
     totalIncomeCents: Long,
-    totalSpentCents: Long
+    totalSpentCents: Long,
+    hideValues: Boolean
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -415,12 +536,11 @@ private fun SummaryCardsRow(
                 color = MerakiTextSecondary
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = CurrencyFormatter.formatCents(totalIncomeCents),
+            MaskedAmountText(
+                amountCents = totalIncomeCents,
+                hideValues = hideValues,
                 style = MaterialTheme.typography.titleMedium,
-                color = MerakiTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = MerakiTextPrimary
             )
         }
 
@@ -449,12 +569,11 @@ private fun SummaryCardsRow(
                 color = MerakiTextSecondary
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = CurrencyFormatter.formatCents(totalSpentCents),
+            MaskedAmountText(
+                amountCents = totalSpentCents,
+                hideValues = hideValues,
                 style = MaterialTheme.typography.titleMedium,
-                color = MerakiTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = MerakiTextPrimary
             )
         }
     }
@@ -512,6 +631,7 @@ private fun PendingBanner(
 @Composable
 private fun CategoryBudgetCard(
     summary: CategoryBudgetSummary,
+    hideValues: Boolean,
     onClick: () -> Unit
 ) {
     val isGoal = summary.category.type == CategoryType.GOAL
@@ -523,10 +643,11 @@ private fun CategoryBudgetCard(
     }
     val rightStatusText = when {
         isGoal && summary.alertLevel == BudgetAlertLevel.GOAL_REACHED -> "Meta atingida"
-        isGoal -> "Faltam ${CurrencyFormatter.formatCents(summary.remainingCents.coerceAtLeast(0L))}"
-        summary.remainingCents < 0L -> "Estourou ${CurrencyFormatter.formatCents(-summary.remainingCents)}"
-        else -> "Restam ${CurrencyFormatter.formatCents(summary.remainingCents)}"
+        isGoal -> "Faltam ${CurrencyFormatter.formatOrMask(summary.remainingCents.coerceAtLeast(0L), hideValues)}"
+        summary.remainingCents < 0L -> "Estourou ${CurrencyFormatter.formatOrMask(-summary.remainingCents, hideValues)}"
+        else -> "Restam ${CurrencyFormatter.formatOrMask(summary.remainingCents, hideValues)}"
     }
+    val progressValuesText = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues)} de ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues)}"
 
     MerakiCard(
         onClick = onClick,
@@ -585,16 +706,32 @@ private fun CategoryBudgetCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "${CurrencyFormatter.formatCents(summary.spentCents)} de ${CurrencyFormatter.formatCents(summary.allocatedCents)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MerakiTextPrimary
-            )
-            Text(
-                text = rightStatusText,
-                style = MaterialTheme.typography.labelMedium,
-                color = statusColor
-            )
+            AnimatedContent(
+                targetState = progressValuesText,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                },
+                label = "CategorySpentMask"
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MerakiTextPrimary
+                )
+            }
+            AnimatedContent(
+                targetState = rightStatusText,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                },
+                label = "CategoryRemainingMask"
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = statusColor
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -621,6 +758,7 @@ private fun CategoryBudgetCard(
 @Composable
 private fun RecentTransactionRow(
     item: DashboardTransactionItem,
+    hideValues: Boolean,
     formattedDate: String,
     onClick: () -> Unit
 ) {
@@ -677,10 +815,12 @@ private fun RecentTransactionRow(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Text(
-                text = CurrencyFormatter.formatCents(item.transaction.amountCents),
+            MaskedAmountText(
+                amountCents = item.transaction.amountCents,
+                hideValues = hideValues,
                 style = MaterialTheme.typography.titleSmall,
-                color = MerakiTextPrimary
+                color = MerakiTextPrimary,
+                contentAlignment = Alignment.CenterEnd
             )
         }
     }
@@ -689,6 +829,7 @@ private fun RecentTransactionRow(
 @Composable
 private fun TransactionActionDialog(
     item: DashboardTransactionItem,
+    hideValues: Boolean,
     formattedDate: String,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
@@ -699,6 +840,7 @@ private fun TransactionActionDialog(
         DeleteTransactionDialog(
             merchantName = item.transaction.merchantName,
             amountCents = item.transaction.amountCents,
+            hideValues = hideValues,
             onConfirm = onDelete,
             onDismiss = { confirmDelete = false }
         )
@@ -717,7 +859,7 @@ private fun TransactionActionDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = CurrencyFormatter.formatCents(item.transaction.amountCents),
+                        text = CurrencyFormatter.formatOrMask(item.transaction.amountCents, hideValues),
                         style = MaterialTheme.typography.headlineMedium,
                         color = MerakiAcidLime
                     )

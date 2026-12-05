@@ -12,11 +12,17 @@ koin = "4.0.2"
 datastore = "1.1.2"
 kotlinxSerializationJson = "1.7.3"
 coroutines = "1.9.0"
+coreSplashscreen = "1.0.1"
+biometric = "1.1.0"
+fragmentKtx = "1.8.5"
 junit = "4.13.2"
 mockk = "1.13.16"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
+androidx-fragment-ktx = { group = "androidx.fragment", name = "fragment-ktx", version.ref = "fragmentKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }

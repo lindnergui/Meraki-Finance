@@ -7,11 +7,8 @@ import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.parser.NotificationParser
-import com.meraki.financas.domain.parser.RawNotificationInput
 import com.meraki.financas.domain.usecase.CategorizeTransactionUseCase
 import com.meraki.financas.domain.usecase.EvaluateBudgetAlertUseCase
-import com.meraki.financas.domain.usecase.NotificationProcessResult
-import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.service.MerakiNotificationHelper
 import kotlinx.coroutines.channels.Channel
@@ -31,13 +28,11 @@ class PendingViewModel(
     private val notificationParser: NotificationParser,
     private val categorizeTransactionUseCase: CategorizeTransactionUseCase,
     private val evaluateBudgetAlertUseCase: EvaluateBudgetAlertUseCase,
-    private val processIncomingNotificationUseCase: ProcessIncomingNotificationUseCase,
     private val notificationHelper: MerakiNotificationHelper,
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
 ) : ViewModel() {
 
     private val selectedTransactionId = MutableStateFlow<Long?>(null)
-    private val isSimulateVisible = MutableStateFlow(false)
     private val isNotificationGranted = MutableStateFlow(false)
 
     private val _events = Channel<PendingEvent>(Channel.BUFFERED)
@@ -46,10 +41,10 @@ class PendingViewModel(
     val uiState: StateFlow<PendingUiState> = combine(
         transactionRepository.observePending(),
         budgetRepository.observeCategoriesWithSubcategories(),
+        budgetRepository.settingsFlow,
         selectedTransactionId,
-        isSimulateVisible,
         isNotificationGranted
-    ) { pendingList, categoriesWithSubs, selectedId, simulateVisible, granted ->
+    ) { pendingList, categoriesWithSubs, settings, selectedId, granted ->
         val items = pendingList.map { tx ->
             PendingTransactionItem(
                 transaction = tx,
@@ -64,8 +59,8 @@ class PendingViewModel(
             items = items,
             categoriesWithSubcategories = categoriesWithSubs,
             selectedForCategorization = selectedItem,
-            isSimulateDialogVisible = simulateVisible,
-            isNotificationAccessGranted = granted
+            isNotificationAccessGranted = granted,
+            hideValues = settings.hideValues
         )
     }.stateIn(
         scope = viewModelScope,
@@ -83,14 +78,6 @@ class PendingViewModel(
 
     fun closeCategorizeSheet() {
         selectedTransactionId.value = null
-    }
-
-    fun openSimulateDialog() {
-        isSimulateVisible.value = true
-    }
-
-    fun closeSimulateDialog() {
-        isSimulateVisible.value = false
     }
 
     fun categorizePending(
@@ -173,72 +160,6 @@ class PendingViewModel(
         viewModelScope.launch {
             transactionRepository.restorePendingTransaction(transactionId)
         }
-    }
-
-    fun simulateNotification(
-        packageName: String,
-        title: String,
-        text: String
-    ) {
-        viewModelScope.launch {
-            isSimulateVisible.value = false
-            val input = RawNotificationInput(
-                packageName = packageName,
-                title = title,
-                text = text,
-                bigText = null,
-                timestamp = System.currentTimeMillis()
-            )
-            val result = processIncomingNotificationUseCase(input)
-            when (result) {
-                is NotificationProcessResult.AutoCategorized -> {
-                    result.alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
-                    val amountText = CurrencyFormatter.formatCents(result.amountCents)
-                    val alertText = when (result.alertEvent?.alertLevel) {
-                        BudgetAlertLevel.EXCEEDED_100 ->
-                            " (Teto atingido em ${result.alertEvent.categoryName}!)"
-                        BudgetAlertLevel.WARNING_80 ->
-                            " (Atenção: ${result.alertEvent.categoryName} >= 80%)"
-                        else -> ""
-                    }
-                    _events.send(
-                        PendingEvent.ShowSnackbar(
-                            message = "Categorizado automaticamente: ${result.merchantName} ($amountText)$alertText",
-                            isWarning = result.alertEvent?.alertLevel == BudgetAlertLevel.WARNING_80,
-                            isCritical = result.alertEvent?.alertLevel == BudgetAlertLevel.EXCEEDED_100
-                        )
-                    )
-                }
-
-                is NotificationProcessResult.QueuedAsPending -> {
-                    val amountText = CurrencyFormatter.formatCents(result.amountCents)
-                    _events.send(
-                        PendingEvent.ShowSnackbar(
-                            message = "Enviado para Pendentes: ${result.merchantName} ($amountText)"
-                        )
-                    )
-                }
-
-                is NotificationProcessResult.Ignored -> {
-                    _events.send(
-                        PendingEvent.ShowSnackbar(
-                            message = "Ignorado: ${formatIgnoreReason(result.reason)}",
-                            isWarning = true
-                        )
-                    )
-                }
-            }
-        }
-    }
-
-    private fun formatIgnoreReason(reason: String): String = when (reason) {
-        ProcessIncomingNotificationUseCase.REASON_PACKAGE_NOT_MONITORED ->
-            "App fora da whitelist"
-        ProcessIncomingNotificationUseCase.REASON_NOT_A_TRANSACTION ->
-            "Notificação ignorada (entrada/ruído ou sem valor)"
-        ProcessIncomingNotificationUseCase.REASON_DUPLICATE ->
-            "Duplicata detectada na janela de 2 minutos"
-        else -> reason
     }
 
     companion object {

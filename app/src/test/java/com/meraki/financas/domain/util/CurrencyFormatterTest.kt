@@ -35,4 +35,16 @@ class CurrencyFormatterTest {
         assertEquals("80%", CurrencyFormatter.formatPercentage(80.0, decimals = 0))
         assertEquals("86,0%", CurrencyFormatter.formatRatioAsPercentage(0.86f))
     }
+
+    @Test
+    fun `formatOrMask e formatSignedOrMask respeitam Modo Privacidade`() {
+        assertEquals("R$ 2.005,00", CurrencyFormatter.formatOrMask(200_500L, hideValues = false))
+        assertEquals("R$ •••••", CurrencyFormatter.formatOrMask(200_500L, hideValues = true))
+        assertEquals("R$ •••••", CurrencyFormatter.formatOrMask(-18045L, hideValues = true))
+
+        assertEquals("+R$ 150,00", CurrencyFormatter.formatSignedOrMask(15_000L, hideValues = false))
+        assertEquals("R$ 0,00", CurrencyFormatter.formatSignedOrMask(0L, hideValues = false))
+        assertEquals("-R$ 50,00", CurrencyFormatter.formatSignedOrMask(-5_000L, hideValues = false))
+        assertEquals("R$ •••••", CurrencyFormatter.formatSignedOrMask(15_000L, hideValues = true))
+    }
 }

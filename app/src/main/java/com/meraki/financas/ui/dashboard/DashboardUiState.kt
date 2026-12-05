@@ -2,6 +2,7 @@ package com.meraki.financas.ui.dashboard
 
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.TransactionEntity
+import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.MonthlyBudgetOverview
 
@@ -41,7 +42,11 @@ data class DashboardUiState(
     val recentTransactions: List<DashboardTransactionItem> = emptyList(),
     val selectedCategoryDetail: CategoryDetailSheetState? = null,
     val selectedTransactionForDetail: DashboardTransactionItem? = null,
-    val isAddTransactionSheetVisible: Boolean = false
+    val isAddTransactionSheetVisible: Boolean = false,
+    val isEditProfileSheetVisible: Boolean = false,
+    val userName: String = "",
+    val userAvatarBadge: String = BudgetPreferences.AVATAR_BADGE_INITIALS,
+    val hideValues: Boolean = false
 ) {
     val canGoNextMonth: Boolean
         get() = monthOffset < 0

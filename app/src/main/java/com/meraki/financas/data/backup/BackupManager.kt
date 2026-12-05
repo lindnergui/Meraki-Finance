@@ -52,7 +52,13 @@ class BackupManager(
                 billingCycleStartDay = settings.billingCycleStartDay,
                 alertsEnabled = settings.alertsEnabled,
                 warningThresholdPercent = settings.warningThresholdPercent,
-                monitoredPackages = settings.monitoredPackages.sorted()
+                monitoredPackages = settings.monitoredPackages.sorted(),
+                userName = settings.userName,
+                userAvatarBadge = settings.userAvatarBadge,
+                hideValues = settings.hideValues,
+                biometricLockEnabled = settings.biometricLockEnabled,
+                lockTimeoutSeconds = settings.lockTimeoutSeconds,
+                blockScreenshots = settings.blockScreenshots
             ),
             incomeSources = incomeSources.map {
                 BackupIncomeSourceDto(
@@ -214,6 +220,12 @@ class BackupManager(
             budgetPreferences.setAlertsEnabled(snapshot.preferences.alertsEnabled)
             budgetPreferences.setWarningThresholdPercent(snapshot.preferences.warningThresholdPercent.coerceIn(1, 99))
             budgetPreferences.setMonitoredPackages(snapshot.preferences.monitoredPackages.toSet())
+            budgetPreferences.setUserName(snapshot.preferences.userName)
+            budgetPreferences.setUserAvatarBadge(snapshot.preferences.userAvatarBadge)
+            budgetPreferences.setHideValues(snapshot.preferences.hideValues)
+            budgetPreferences.setBiometricLockEnabled(snapshot.preferences.biometricLockEnabled)
+            budgetPreferences.setLockTimeoutSeconds(snapshot.preferences.lockTimeoutSeconds)
+            budgetPreferences.setBlockScreenshots(snapshot.preferences.blockScreenshots)
             budgetPreferences.setOnboardingCompleted(true)
 
             BackupRestoreSummary(

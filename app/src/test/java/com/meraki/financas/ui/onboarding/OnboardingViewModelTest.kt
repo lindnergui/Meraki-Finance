@@ -110,6 +110,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
 
         val firstId = viewModel.uiState.value.incomeDrafts.first().localId
+        viewModel.updateUserName("Guilherme Lindner")
         viewModel.updateIncomeName(firstId, "Salário")
         viewModel.updateIncomeAmount(firstId, 200_500L)
         viewModel.updateBillingCycleStartDay(10)
@@ -119,6 +120,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
 
         assertTrue(finishedCalled)
+        coVerify(exactly = 1) { budgetRepository.setUserName("Guilherme Lindner") }
         coVerify(exactly = 1) { budgetRepository.addIncomeSource("Salário", 200_500L, true) }
         coVerify(exactly = 1) {
             budgetRepository.updateCategoryPercentages(
@@ -127,6 +129,18 @@ class OnboardingViewModelTest {
         }
         coVerify(exactly = 1) { budgetRepository.setBillingCycleStartDay(10) }
         coVerify(exactly = 1) { budgetRepository.setOnboardingCompleted(true) }
+    }
+
+    @Test
+    fun `updateUserName limita o tamanho maximo a 30 caracteres`() = runTest {
+        val viewModel = OnboardingViewModel(budgetRepository, databaseSeeder)
+        advanceUntilIdle()
+
+        val longName = "Nome Muito Comprido Para Caber No Campo"
+        viewModel.updateUserName(longName)
+
+        assertEquals(30, viewModel.uiState.value.userName.length)
+        assertEquals(longName.take(30), viewModel.uiState.value.userName)
     }
 
     @Test

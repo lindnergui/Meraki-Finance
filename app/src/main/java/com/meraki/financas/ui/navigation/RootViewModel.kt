@@ -12,7 +12,11 @@ import kotlinx.coroutines.flow.stateIn
 data class RootUiState(
     val isLoading: Boolean = true,
     val onboardingCompleted: Boolean = false,
-    val pendingCount: Int = 0
+    val pendingCount: Int = 0,
+    val userName: String = "",
+    val biometricLockEnabled: Boolean = false,
+    val lockTimeoutSeconds: Int = 0,
+    val blockScreenshots: Boolean = false
 )
 
 class RootViewModel(
@@ -21,13 +25,17 @@ class RootViewModel(
 ) : ViewModel() {
 
     val uiState: StateFlow<RootUiState> = combine(
-        budgetRepository.onboardingCompleted,
+        budgetRepository.settingsFlow,
         transactionRepository.observePendingCount()
-    ) { onboardingCompleted, pendingCount ->
+    ) { settings, pendingCount ->
         RootUiState(
             isLoading = false,
-            onboardingCompleted = onboardingCompleted,
-            pendingCount = pendingCount
+            onboardingCompleted = settings.onboardingCompleted,
+            pendingCount = pendingCount,
+            userName = settings.userName,
+            biometricLockEnabled = settings.biometricLockEnabled,
+            lockTimeoutSeconds = settings.lockTimeoutSeconds,
+            blockScreenshots = settings.blockScreenshots
         )
     }.stateIn(
         scope = viewModelScope,

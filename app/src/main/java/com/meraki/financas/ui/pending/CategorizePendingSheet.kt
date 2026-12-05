@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,12 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MerakiPillButton
+import com.meraki.financas.ui.components.horizontalFadingEdge
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiBorder
 import com.meraki.financas.ui.theme.MerakiOnAcidLime
@@ -54,6 +61,7 @@ import com.meraki.financas.ui.theme.MerakiTextSecondary
 @Composable
 fun CategorizePendingSheet(
     item: PendingTransactionItem,
+    hideValues: Boolean = false,
     categoriesWithSubcategories: List<CategoryWithSubcategories>,
     onConfirm: (
         categoryId: Long,
@@ -65,6 +73,16 @@ fun CategorizePendingSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    fun clearKeyboard() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    val categoryListState = rememberLazyListState()
+    val subcategoryListState = rememberLazyListState()
 
     var selectedCategoryId by remember(item.transaction.id, categoriesWithSubcategories) {
         mutableStateOf(categoriesWithSubcategories.firstOrNull()?.category?.id)
@@ -123,7 +141,7 @@ fun CategorizePendingSheet(
                     )
                 }
                 Text(
-                    text = CurrencyFormatter.formatCents(item.transaction.amountCents),
+                    text = CurrencyFormatter.formatOrMask(item.transaction.amountCents, hideValues),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MerakiAcidLime
                 )
@@ -135,14 +153,21 @@ fun CategorizePendingSheet(
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    state = categoryListState,
+                    modifier = Modifier.horizontalFadingEdge(categoryListState),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(categoriesWithSubcategories, key = { it.category.id }) { group ->
                         val isSelected = group.category.id == selectedCategoryGroup?.category?.id
                         PendingChoiceChip(
                             label = group.category.name,
                             isSelected = isSelected,
                             leadingIcon = CategoryIconMapper.iconFor(group.category.iconKey),
-                            onClick = { selectedCategoryId = group.category.id }
+                            onClick = {
+                                clearKeyboard()
+                                selectedCategoryId = group.category.id
+                            }
                         )
                     }
                 }
@@ -155,12 +180,19 @@ fun CategorizePendingSheet(
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiTextSecondary
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        state = subcategoryListState,
+                        modifier = Modifier.horizontalFadingEdge(subcategoryListState),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         items(sortedSubcategories, key = { it.id }) { sub ->
                             PendingChoiceChip(
                                 label = sub.name,
                                 isSelected = sub.id == selectedSubcategoryId,
-                                onClick = { selectedSubcategoryId = sub.id }
+                                onClick = {
+                                    clearKeyboard()
+                                    selectedSubcategoryId = sub.id
+                                }
                             )
                         }
                     }
@@ -216,6 +248,8 @@ fun CategorizePendingSheet(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("Palavra-chave") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { clearKeyboard() }),
                             supportingText = {
                                 Text(
                                     text = "Notificações futuras contendo este termo cairão direto nesta categoria.",
@@ -271,6 +305,7 @@ fun CategorizePendingSheet(
                 enabled = canConfirm,
                 onClick = {
                     val catId = selectedCategoryGroup?.category?.id ?: return@MerakiPillButton
+                    clearKeyboard()
                     onConfirm(
                         catId,
                         selectedSubcategoryId,

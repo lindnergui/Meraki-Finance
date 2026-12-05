@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="shortcut_new_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_new_expense_short"
+        android:shortcutLongLabel="@string/shortcut_new_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.meraki.financas"
+            android:targetClass="com.meraki.financas.MainActivity">
+            <extra
+                android:name="open_add_transaction"
+                android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_pending"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_pending"
+        android:shortcutShortLabel="@string/shortcut_pending_short"
+        android:shortcutLongLabel="@string/shortcut_pending_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.meraki.financas"
+            android:targetClass="com.meraki.financas.MainActivity">
+            <extra
+                android:name="navigate_to_pending"
+                android:value="true" />
+        </intent>
+    </shortcut>
+
+</shortcuts>

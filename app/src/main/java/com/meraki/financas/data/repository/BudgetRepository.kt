@@ -166,4 +166,25 @@ class BudgetRepository(
 
     suspend fun toggleMonitoredPackage(packageName: String, enabled: Boolean) =
         preferences.toggleMonitoredPackage(packageName, enabled)
+
+    suspend fun setUserName(name: String) =
+        preferences.setUserName(name)
+
+    suspend fun setUserAvatarBadge(badge: String) =
+        preferences.setUserAvatarBadge(badge)
+
+    suspend fun setHideValues(hidden: Boolean) =
+        preferences.setHideValues(hidden)
+
+    suspend fun toggleHideValues() =
+        preferences.toggleHideValues()
+
+    suspend fun setBiometricLockEnabled(enabled: Boolean) =
+        preferences.setBiometricLockEnabled(enabled)
+
+    suspend fun setLockTimeoutSeconds(seconds: Int) =
+        preferences.setLockTimeoutSeconds(seconds)
+
+    suspend fun setBlockScreenshots(block: Boolean) =
+        preferences.setBlockScreenshots(block)
 }

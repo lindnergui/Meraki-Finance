@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">Meraki Finanças</string>
     <string name="notification_listener_label">Meraki Finanças — Leitor Bancário</string>
+    <string name="shortcut_new_expense_short">Novo gasto</string>
+    <string name="shortcut_new_expense_long">Registrar novo gasto</string>
+    <string name="shortcut_pending_short">Ver pendentes</string>
+    <string name="shortcut_pending_long">Ver gastos pendentes</string>
 </resources>

@@ -12,7 +12,8 @@ data class AnalyticsUiState(
     val monthOffset: Int = 0,
     val overview: AnalyticsOverview? = null,
     val selectedHistoryIndex: Int = 5,
-    val selectedBreakdownTab: BreakdownTab = BreakdownTab.SUBCATEGORIES
+    val selectedBreakdownTab: BreakdownTab = BreakdownTab.SUBCATEGORIES,
+    val hideValues: Boolean = false
 ) {
     val canGoNextMonth: Boolean
         get() = monthOffset < 0

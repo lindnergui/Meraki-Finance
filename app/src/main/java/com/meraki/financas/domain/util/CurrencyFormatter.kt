@@ -18,6 +18,8 @@ object CurrencyFormatter {
         DecimalFormat("#,##0.00", ptBrSymbols)
     }
 
+    const val MASKED_CURRENCY = "R$ •••••"
+
     /**
      * Formata um valor em centavos ([Long]) para o padrão brasileiro, ex.: `18045L` -> `"R$ 180,45"`.
      */
@@ -26,6 +28,21 @@ object CurrencyFormatter {
         val absoluteReais = abs(cents) / 100.0
         val formattedNumber = requireNotNull(currencyFormatter.get()).format(absoluteReais)
         return if (isNegative) "-R$ $formattedNumber" else "R$ $formattedNumber"
+    }
+
+    /**
+     * Retorna o valor formatado ou [MASKED_CURRENCY] quando o Modo Privacidade estiver ativo.
+     */
+    fun formatOrMask(cents: Long, hideValues: Boolean): String =
+        if (hideValues) MASKED_CURRENCY else formatCents(cents)
+
+    /**
+     * Formata com sinal explícito (`+` para valores positivos) ou oculta no Modo Privacidade.
+     */
+    fun formatSignedOrMask(cents: Long, hideValues: Boolean): String = when {
+        hideValues -> MASKED_CURRENCY
+        cents > 0L -> "+${formatCents(cents)}"
+        else -> formatCents(cents)
     }
 
     /**

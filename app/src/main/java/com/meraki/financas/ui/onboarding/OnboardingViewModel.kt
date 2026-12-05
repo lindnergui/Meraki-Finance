@@ -3,6 +3,7 @@ package com.meraki.financas.ui.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.local.DatabaseSeeder
+import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.repository.BudgetRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +49,7 @@ class OnboardingViewModel(
             _uiState.update { current ->
                 current.copy(
                     isLoading = false,
+                    userName = settings.userName,
                     incomeDrafts = initialIncomes,
                     billingCycleStartDay = settings.billingCycleStartDay,
                     categoryDrafts = categories.map { category ->
@@ -63,6 +65,11 @@ class OnboardingViewModel(
                 )
             }
         }
+    }
+
+    fun updateUserName(name: String) {
+        val clamped = name.take(BudgetPreferences.MAX_USER_NAME_LENGTH)
+        _uiState.update { it.copy(userName = clamped, errorMessage = null) }
     }
 
     fun addIncomeDraft() {
@@ -211,6 +218,7 @@ class OnboardingViewModel(
                     it.categoryId to it.percentage
                 }
                 budgetRepository.updateCategoryPercentages(percentagesMap).getOrThrow()
+                budgetRepository.setUserName(snapshot.userName)
                 budgetRepository.setBillingCycleStartDay(snapshot.billingCycleStartDay)
                 budgetRepository.setMonitoredPackages(snapshot.monitoredPackages)
                 budgetRepository.setOnboardingCompleted(true)

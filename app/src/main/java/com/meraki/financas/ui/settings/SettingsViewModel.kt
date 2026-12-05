@@ -7,6 +7,12 @@ import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.backup.BackupManager
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
+import com.meraki.financas.domain.model.BudgetAlertLevel
+import com.meraki.financas.domain.parser.RawNotificationInput
+import com.meraki.financas.domain.usecase.NotificationProcessResult
+import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
+import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.service.MerakiNotificationHelper
 import com.meraki.financas.ui.onboarding.IncomeDraft
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -33,7 +39,9 @@ private data class SettingsLocalState(
 class SettingsViewModel(
     private val budgetRepository: BudgetRepository,
     private val keywordRuleRepository: KeywordRuleRepository,
-    private val backupManager: BackupManager
+    private val backupManager: BackupManager,
+    private val processIncomingNotificationUseCase: ProcessIncomingNotificationUseCase,
+    private val notificationHelper: MerakiNotificationHelper
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(SettingsLocalState())
@@ -100,6 +108,50 @@ class SettingsViewModel(
 
     fun closeSheet() {
         localState.value = localState.value.copy(activeSheet = null)
+    }
+
+    fun showError(message: String) {
+        viewModelScope.launch {
+            _events.send(SettingsEvent.ShowSnackbar(message = message, isError = true))
+        }
+    }
+
+    fun saveProfile(userName: String, avatarBadge: String) {
+        viewModelScope.launch {
+            budgetRepository.setUserName(userName)
+            budgetRepository.setUserAvatarBadge(avatarBadge)
+            closeSheet()
+            _events.send(SettingsEvent.ShowSnackbar("Perfil atualizado."))
+        }
+    }
+
+    fun setHideValues(enabled: Boolean) {
+        viewModelScope.launch {
+            budgetRepository.setHideValues(enabled)
+        }
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            budgetRepository.setBiometricLockEnabled(enabled)
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    if (enabled) "Bloqueio por biometria/PIN ativado." else "Bloqueio desativado."
+                )
+            )
+        }
+    }
+
+    fun setLockTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            budgetRepository.setLockTimeoutSeconds(seconds)
+        }
+    }
+
+    fun setBlockScreenshots(enabled: Boolean) {
+        viewModelScope.launch {
+            budgetRepository.setBlockScreenshots(enabled)
+        }
     }
 
     fun saveIncomeAndCycle(drafts: List<IncomeDraft>, cycleStartDay: Int) {
@@ -198,6 +250,70 @@ class SettingsViewModel(
             keywordRuleRepository.deleteRule(ruleId)
             _events.send(SettingsEvent.ShowSnackbar("Regra removida."))
         }
+    }
+
+    fun simulateNotification(
+        packageName: String,
+        title: String,
+        text: String
+    ) {
+        viewModelScope.launch {
+            closeSheet()
+            val input = RawNotificationInput(
+                packageName = packageName,
+                title = title,
+                text = text,
+                bigText = null,
+                timestamp = System.currentTimeMillis()
+            )
+            val hideValues = uiState.value.settings.hideValues
+            when (val result = processIncomingNotificationUseCase(input)) {
+                is NotificationProcessResult.AutoCategorized -> {
+                    result.alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
+                    val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues)
+                    val alertText = when (result.alertEvent?.alertLevel) {
+                        BudgetAlertLevel.EXCEEDED_100 ->
+                            " (Teto atingido em ${result.alertEvent.categoryName}!)"
+                        BudgetAlertLevel.WARNING_80 ->
+                            " (Atenção: ${result.alertEvent.categoryName} >= 80%)"
+                        else -> ""
+                    }
+                    _events.send(
+                        SettingsEvent.ShowSnackbar(
+                            message = "Categorizado automaticamente: ${result.merchantName} ($amountText)$alertText"
+                        )
+                    )
+                }
+
+                is NotificationProcessResult.QueuedAsPending -> {
+                    val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues)
+                    _events.send(
+                        SettingsEvent.ShowSnackbar(
+                            message = "Enviado para Pendentes: ${result.merchantName} ($amountText)"
+                        )
+                    )
+                }
+
+                is NotificationProcessResult.Ignored -> {
+                    _events.send(
+                        SettingsEvent.ShowSnackbar(
+                            message = "Ignorado: ${formatIgnoreReason(result.reason)}",
+                            isError = true
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun formatIgnoreReason(reason: String): String = when (reason) {
+        ProcessIncomingNotificationUseCase.REASON_PACKAGE_NOT_MONITORED ->
+            "App fora da whitelist"
+        ProcessIncomingNotificationUseCase.REASON_NOT_A_TRANSACTION ->
+            "Notificação ignorada (entrada/ruído ou sem valor)"
+        ProcessIncomingNotificationUseCase.REASON_DUPLICATE ->
+            "Duplicata detectada na janela de 2 minutos"
+        else -> reason
     }
 
     fun exportJsonToUri(uri: Uri, contentResolver: ContentResolver) {

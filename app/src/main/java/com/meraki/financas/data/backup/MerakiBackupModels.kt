@@ -1,5 +1,6 @@
 package com.meraki.financas.data.backup
 
+import com.meraki.financas.data.preferences.BudgetPreferences
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -8,7 +9,13 @@ data class BackupPreferencesDto(
     val billingCycleStartDay: Int,
     val alertsEnabled: Boolean,
     val warningThresholdPercent: Int,
-    val monitoredPackages: List<String>
+    val monitoredPackages: List<String>,
+    val userName: String = "",
+    val userAvatarBadge: String = BudgetPreferences.AVATAR_BADGE_INITIALS,
+    val hideValues: Boolean = false,
+    val biometricLockEnabled: Boolean = false,
+    val lockTimeoutSeconds: Int = 0,
+    val blockScreenshots: Boolean = false
 )
 
 @Serializable

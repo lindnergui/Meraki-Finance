@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiPillButton
@@ -81,6 +82,7 @@ fun PendingScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     var lastSnackbarStyle by remember { mutableStateOf<PendingEvent.ShowSnackbar?>(null) }
 
@@ -137,10 +139,7 @@ fun PendingScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    PendingHeader(
-                        pendingCount = uiState.pendingCount,
-                        onOpenSimulator = viewModel::openSimulateDialog
-                    )
+                    PendingHeader(pendingCount = uiState.pendingCount)
                 }
 
                 if (!uiState.isNotificationAccessGranted) {
@@ -163,6 +162,7 @@ fun PendingScreen(
                     items(uiState.items, key = { it.transaction.id }) { item ->
                         PendingTransactionCard(
                             item = item,
+                            hideValues = uiState.hideValues,
                             formattedDate = formatPendingDateTime(item.transaction.timestamp),
                             onCategorize = { viewModel.openCategorizeSheet(item.transaction.id) },
                             onDismiss = { viewModel.dismissPending(item.transaction.id) }
@@ -207,8 +207,10 @@ fun PendingScreen(
     uiState.selectedForCategorization?.let { item ->
         CategorizePendingSheet(
             item = item,
+            hideValues = uiState.hideValues,
             categoriesWithSubcategories = uiState.categoriesWithSubcategories,
             onConfirm = { categoryId, subcategoryId, saveAsRule, keyword, applyToExisting ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.categorizePending(
                     item = item,
                     categoryId = categoryId,
@@ -221,66 +223,27 @@ fun PendingScreen(
             onDismiss = viewModel::closeCategorizeSheet
         )
     }
-
-    if (uiState.isSimulateDialogVisible) {
-        SimulateNotificationDialog(
-            onSimulate = viewModel::simulateNotification,
-            onDismiss = viewModel::closeSimulateDialog
-        )
-    }
 }
 
 @Composable
 private fun PendingHeader(
-    pendingCount: Int,
-    onOpenSimulator: () -> Unit
+    pendingCount: Int
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column {
-            Text(
-                text = "Pendentes",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MerakiTextPrimary
-            )
-            Text(
-                text = when (pendingCount) {
-                    0 -> "Nenhum gasto aguardando"
-                    1 -> "1 gasto aguardando revisão"
-                    else -> "$pendingCount gastos aguardando revisão"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MerakiTextSecondary
-            )
-        }
-
-        Surface(
-            onClick = onOpenSimulator,
-            shape = CircleShape,
-            color = MerakiSurfaceElevated,
-            border = BorderStroke(1.dp, MerakiBorder)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Science,
-                    contentDescription = "Simular",
-                    tint = MerakiAcidLime,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Simular",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MerakiTextPrimary
-                )
-            }
-        }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Pendentes",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MerakiTextPrimary
+        )
+        Text(
+            text = when (pendingCount) {
+                0 -> "Nenhum gasto aguardando"
+                1 -> "1 gasto aguardando revisão"
+                else -> "$pendingCount gastos aguardando revisão"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MerakiTextSecondary
+        )
     }
 }
 
@@ -380,6 +343,7 @@ private fun EmptyPendingCard() {
 @Composable
 private fun PendingTransactionCard(
     item: PendingTransactionItem,
+    hideValues: Boolean,
     formattedDate: String,
     onCategorize: () -> Unit,
     onDismiss: () -> Unit
@@ -426,10 +390,12 @@ private fun PendingTransactionCard(
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = CurrencyFormatter.formatCents(item.transaction.amountCents),
+            MaskedAmountText(
+                amountCents = item.transaction.amountCents,
+                hideValues = hideValues,
                 style = MaterialTheme.typography.titleLarge,
-                color = MerakiTextPrimary
+                color = MerakiTextPrimary,
+                contentAlignment = Alignment.CenterEnd
             )
         }
 

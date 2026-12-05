@@ -6,9 +6,11 @@ import com.meraki.financas.data.local.entity.KeywordRuleEntity
 import com.meraki.financas.data.preferences.BudgetSettings
 
 enum class SettingsSheet {
+    EDIT_PROFILE,
     EDIT_INCOME,
     EDIT_PERCENTAGES,
-    MANAGE_KEYWORDS
+    MANAGE_KEYWORDS,
+    SIMULATE_NOTIFICATION
 }
 
 data class KeywordRuleItem(

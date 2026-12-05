@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +25,13 @@ data class BudgetSettings(
     val billingCycleStartDay: Int = BudgetPreferences.DEFAULT_BILLING_CYCLE_START_DAY,
     val alertsEnabled: Boolean = true,
     val warningThresholdPercent: Int = BudgetPreferences.DEFAULT_WARNING_THRESHOLD_PERCENT,
-    val monitoredPackages: Set<String> = BudgetPreferences.DEFAULT_MONITORED_PACKAGES
+    val monitoredPackages: Set<String> = BudgetPreferences.DEFAULT_MONITORED_PACKAGES,
+    val userName: String = "",
+    val userAvatarBadge: String = BudgetPreferences.AVATAR_BADGE_INITIALS,
+    val hideValues: Boolean = false,
+    val biometricLockEnabled: Boolean = false,
+    val lockTimeoutSeconds: Int = 0,
+    val blockScreenshots: Boolean = false
 )
 
 class BudgetPreferences(
@@ -36,6 +43,12 @@ class BudgetPreferences(
         val ALERTS_ENABLED = booleanPreferencesKey("alerts_enabled")
         val WARNING_THRESHOLD_PERCENT = intPreferencesKey("warning_threshold_percent")
         val MONITORED_PACKAGES = stringSetPreferencesKey("monitored_packages")
+        val USER_NAME = stringPreferencesKey("user_name")
+        val USER_AVATAR_BADGE = stringPreferencesKey("user_avatar_badge")
+        val HIDE_VALUES = booleanPreferencesKey("hide_values")
+        val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
+        val LOCK_TIMEOUT_SECONDS = intPreferencesKey("lock_timeout_seconds")
+        val BLOCK_SCREENSHOTS = booleanPreferencesKey("block_screenshots")
     }
 
     private val safePreferences: Flow<Preferences> = dataStore.data.catch { exception ->
@@ -47,6 +60,15 @@ class BudgetPreferences(
     }
 
     val settingsFlow: Flow<BudgetSettings> = safePreferences.map { prefs ->
+        val rawBadge = prefs[Keys.USER_AVATAR_BADGE]
+        val safeBadge = if (rawBadge != null && rawBadge in VALID_AVATAR_BADGES) {
+            rawBadge
+        } else {
+            AVATAR_BADGE_INITIALS
+        }
+        val rawTimeout = prefs[Keys.LOCK_TIMEOUT_SECONDS] ?: 0
+        val safeTimeout = if (rawTimeout in LOCK_TIMEOUT_OPTIONS) rawTimeout else 0
+
         BudgetSettings(
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             billingCycleStartDay = (prefs[Keys.BILLING_CYCLE_START_DAY]
@@ -54,7 +76,13 @@ class BudgetPreferences(
             alertsEnabled = prefs[Keys.ALERTS_ENABLED] ?: true,
             warningThresholdPercent = (prefs[Keys.WARNING_THRESHOLD_PERCENT]
                 ?: DEFAULT_WARNING_THRESHOLD_PERCENT).coerceIn(1, 99),
-            monitoredPackages = prefs[Keys.MONITORED_PACKAGES] ?: DEFAULT_MONITORED_PACKAGES
+            monitoredPackages = prefs[Keys.MONITORED_PACKAGES] ?: DEFAULT_MONITORED_PACKAGES,
+            userName = prefs[Keys.USER_NAME].orEmpty().take(MAX_USER_NAME_LENGTH),
+            userAvatarBadge = safeBadge,
+            hideValues = prefs[Keys.HIDE_VALUES] ?: false,
+            biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
+            lockTimeoutSeconds = safeTimeout,
+            blockScreenshots = prefs[Keys.BLOCK_SCREENSHOTS] ?: false
         )
     }
 
@@ -111,10 +139,73 @@ class BudgetPreferences(
         }
     }
 
+    suspend fun setUserName(name: String) {
+        val sanitized = name.trim().take(MAX_USER_NAME_LENGTH)
+        dataStore.edit { prefs ->
+            prefs[Keys.USER_NAME] = sanitized
+        }
+    }
+
+    suspend fun setUserAvatarBadge(badge: String) {
+        val safeBadge = if (badge in VALID_AVATAR_BADGES) badge else AVATAR_BADGE_INITIALS
+        dataStore.edit { prefs ->
+            prefs[Keys.USER_AVATAR_BADGE] = safeBadge
+        }
+    }
+
+    suspend fun setHideValues(hidden: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.HIDE_VALUES] = hidden
+        }
+    }
+
+    suspend fun toggleHideValues() {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.HIDE_VALUES] ?: false
+            prefs[Keys.HIDE_VALUES] = !current
+        }
+    }
+
+    suspend fun setBiometricLockEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BIOMETRIC_LOCK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setLockTimeoutSeconds(seconds: Int) {
+        val safeTimeout = if (seconds in LOCK_TIMEOUT_OPTIONS) seconds else 0
+        dataStore.edit { prefs ->
+            prefs[Keys.LOCK_TIMEOUT_SECONDS] = safeTimeout
+        }
+    }
+
+    suspend fun setBlockScreenshots(block: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BLOCK_SCREENSHOTS] = block
+        }
+    }
+
     companion object {
         const val DEFAULT_BILLING_CYCLE_START_DAY = 1
         const val DEFAULT_WARNING_THRESHOLD_PERCENT = 80
         const val GOOGLE_WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
+        const val MAX_USER_NAME_LENGTH = 30
+
+        const val AVATAR_BADGE_INITIALS = "initials"
+        const val AVATAR_BADGE_MONOGRAM = "monogram"
+        const val AVATAR_BADGE_LEAF = "leaf"
+        const val AVATAR_BADGE_BOLT = "bolt"
+        const val AVATAR_BADGE_STAR = "star"
+
+        val VALID_AVATAR_BADGES: List<String> = listOf(
+            AVATAR_BADGE_INITIALS,
+            AVATAR_BADGE_MONOGRAM,
+            AVATAR_BADGE_LEAF,
+            AVATAR_BADGE_BOLT,
+            AVATAR_BADGE_STAR
+        )
+
+        val LOCK_TIMEOUT_OPTIONS: List<Int> = listOf(0, 60, 300)
 
         val DEFAULT_MONITORED_PACKAGES: Set<String> = setOf(
             "com.nu.production",

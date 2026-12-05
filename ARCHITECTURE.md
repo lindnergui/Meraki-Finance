@@ -27,6 +27,8 @@
 | **Injeção de Dependência** | Koin (`koin-android`, `koin-androidx-compose`) | **NÃO** usar Hilt ou Dagger |
 | **Navegação** | Navigation Compose | — |
 | **Assincronismo** | Kotlin Coroutines + `StateFlow` / `Flow` | — |
+| **Segurança & Splash** | `androidx.biometric`, `androidx.fragment-ktx`, `androidx.core-splashscreen` | 100% FOSS (AndroidX) |
+| **Distribuição FOSS** | `dependenciesInfo { includeInApk = false; includeInBundle = false }` | Metadados F-Droid em `fastlane/metadata/android/pt-BR` |
 | **Gerenciamento de Dependências** | Gradle Version Catalog (`gradle/libs.versions.toml`) | — |
 
 ---
@@ -118,7 +120,8 @@ com.meraki.financas
 ├── service/
 └── ui/
     ├── theme/
-    ├── components/
+    ├── components/ (MerakiMonogramLogo, UserAvatarBadge, MaskedAmountText, horizontalFadingEdge)
+    ├── security/ (AppLockManager, AppLockPolicy, BiometricAuthHelper, MerakiLockScreen)
     ├── navigation/
     ├── onboarding/
     ├── dashboard/
@@ -129,7 +132,16 @@ com.meraki.financas
 
 ---
 
-## 7. Regras para o Agente
+## 7. Recursos de Polimento, Privacidade e Prontidão F-Droid (`v0.2.0`)
+
+- **Identidade Visual & Splash:** Ícone adaptativo com monograma vetorial `M` em `#D9FF66`, fundo radial `#2E3B14` -> `#0B0C0B`, camada `<monochrome>` (Android 13+), `MerakiMonogramLogo` em Canvas Compose e Splash Screen nativa (`Theme.SplashScreen`).
+- **App Shortcuts:** Atalhos estáticos (`res/xml/shortcuts.xml`) para abrir diretamente o formulário manual (`open_add_transaction`) e a aba Pendentes (`navigate_to_pending`), sempre respeitando a tela de bloqueio quando ativa.
+- **Personalização 100% Local:** Nome opcional (`userName`, máx. 30 caracteres), estilo de avatar (`initials`, `monogram`, `leaf`, `bolt`, `star`), saudação dinâmica por horário e **Modo Privacidade** (`hideValues`) com máscara suave (`R$ •••••`) persistidos no DataStore e retrocompatíveis com backups JSON `schemaVersion = 1`.
+- **Segurança & Biometria:** Bloqueio opcional por Biometria ou PIN do aparelho (`FragmentActivity` + `BiometricPrompt`), timeout configurável em background (`0s`, `60s`, `300s`) sem falso bloqueio durante fluxos do sistema (SAF / prompt biométrico) e proteção opcional contra capturas de tela (`WindowManager.LayoutParams.FLAG_SECURE`).
+
+---
+
+## 8. Regras para o Agente
 
 1. **Consultar a Arquitetura:** Sempre consultar este arquivo antes de criar novas dependências ou telas.
 2. **Modularidade:** Manter arquivos pequenos, coesos e com nomes claros.

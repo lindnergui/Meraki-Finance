@@ -32,8 +32,8 @@ data class PendingUiState(
     val items: List<PendingTransactionItem> = emptyList(),
     val categoriesWithSubcategories: List<CategoryWithSubcategories> = emptyList(),
     val selectedForCategorization: PendingTransactionItem? = null,
-    val isSimulateDialogVisible: Boolean = false,
-    val isNotificationAccessGranted: Boolean = false
+    val isNotificationAccessGranted: Boolean = false,
+    val hideValues: Boolean = false
 ) {
     val pendingCount: Int
         get() = items.size

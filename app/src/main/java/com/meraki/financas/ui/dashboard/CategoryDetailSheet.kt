@@ -43,6 +43,7 @@ import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.BudgetProgressBar
 import com.meraki.financas.ui.components.CategoryIconMapper
+import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
@@ -57,6 +58,7 @@ import com.meraki.financas.ui.theme.MerakiTextSecondary
 @Composable
 fun CategoryDetailSheet(
     detailState: CategoryDetailSheetState,
+    hideValues: Boolean,
     formatDateTime: (Long) -> String,
     onDeleteTransaction: (Long) -> Unit,
     onDismiss: () -> Unit
@@ -81,11 +83,11 @@ fun CategoryDetailSheet(
             summary.category.type == CategoryType.GOAL &&
                 summary.alertLevel == BudgetAlertLevel.GOAL_REACHED -> "Meta atingida"
             summary.category.type == CategoryType.GOAL ->
-                "Faltam ${CurrencyFormatter.formatCents(summary.remainingCents.coerceAtLeast(0L))}"
+                "Faltam ${CurrencyFormatter.formatOrMask(summary.remainingCents.coerceAtLeast(0L), hideValues)}"
             summary.remainingCents < 0L ->
-                "Estourou ${CurrencyFormatter.formatCents(-summary.remainingCents)}"
+                "Estourou ${CurrencyFormatter.formatOrMask(-summary.remainingCents, hideValues)}"
             else ->
-                "Restam ${CurrencyFormatter.formatCents(summary.remainingCents)}"
+                "Restam ${CurrencyFormatter.formatOrMask(summary.remainingCents, hideValues)}"
         }
 
         LazyColumn(
@@ -156,7 +158,7 @@ fun CategoryDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${CurrencyFormatter.formatCents(summary.spentCents)} de ${CurrencyFormatter.formatCents(summary.allocatedCents)}",
+                            text = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues)} de ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues)}",
                             style = MaterialTheme.typography.titleMedium,
                             color = MerakiTextPrimary
                         )
@@ -203,10 +205,12 @@ fun CategoryDetailSheet(
                                         color = MerakiTextSecondary
                                     )
                                 }
-                                Text(
-                                    text = CurrencyFormatter.formatCents(sub.totalCents),
+                                MaskedAmountText(
+                                    amountCents = sub.totalCents,
+                                    hideValues = hideValues,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MerakiAcidLime
+                                    color = MerakiAcidLime,
+                                    contentAlignment = Alignment.CenterEnd
                                 )
                             }
                             if (index < detailState.subcategoriesBreakdown.lastIndex) {
@@ -275,10 +279,12 @@ fun CategoryDetailSheet(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = CurrencyFormatter.formatCents(item.transaction.amountCents),
+                                MaskedAmountText(
+                                    amountCents = item.transaction.amountCents,
+                                    hideValues = hideValues,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MerakiTextPrimary
+                                    color = MerakiTextPrimary,
+                                    contentAlignment = Alignment.CenterEnd
                                 )
                                 IconButton(
                                     onClick = { transactionPendingDelete = item },
@@ -303,6 +309,7 @@ fun CategoryDetailSheet(
         DeleteTransactionDialog(
             merchantName = txItem.transaction.merchantName,
             amountCents = txItem.transaction.amountCents,
+            hideValues = hideValues,
             onConfirm = {
                 onDeleteTransaction(txItem.transaction.id)
                 transactionPendingDelete = null
@@ -316,6 +323,7 @@ fun CategoryDetailSheet(
 fun DeleteTransactionDialog(
     merchantName: String,
     amountCents: Long,
+    hideValues: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -332,7 +340,7 @@ fun DeleteTransactionDialog(
         },
         text = {
             Text(
-                text = "Deseja remover \"$merchantName\" (${CurrencyFormatter.formatCents(amountCents)}) deste ciclo?",
+                text = "Deseja remover \"$merchantName\" (${CurrencyFormatter.formatOrMask(amountCents, hideValues)}) deste ciclo?",
                 style = MaterialTheme.typography.bodyMedium
             )
         },

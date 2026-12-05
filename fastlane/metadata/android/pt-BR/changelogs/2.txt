@@ -1,0 +1,7 @@
+Novidades da versão 0.2.0:
+• Nova identidade visual com monograma Meraki, ícone monocromático (Android 13+) e Splash Screen nativa.
+• Atalhos na tela inicial (App Shortcuts) para registrar novo gasto e abrir pendentes.
+• Perfil local opcional com nome, saudação personalizada e avatar configurável.
+• Modo Privacidade para ocultar valores monetários em todas as telas com um toque.
+• Bloqueio opcional por Biometria ou PIN do sistema com timeout configurável e proteção de tela (FLAG_SECURE).
+• Polimento de interface, seleção rápida de data (Hoje/Ontem), resposta háptica sutil e prontidão completa para F-Droid.

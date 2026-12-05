@@ -5,5 +5,12 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <style name="Theme.Meraki.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B0C0B</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.MerakiFinancas</item>
+    </style>
+
     <color name="meraki_background">#0B0C0B</color>
 </resources>

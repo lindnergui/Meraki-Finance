@@ -22,6 +22,7 @@ import com.meraki.financas.ui.dashboard.DashboardViewModel
 import com.meraki.financas.ui.navigation.RootViewModel
 import com.meraki.financas.ui.onboarding.OnboardingViewModel
 import com.meraki.financas.ui.pending.PendingViewModel
+import com.meraki.financas.ui.security.AppLockManager
 import com.meraki.financas.ui.settings.SettingsViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
@@ -72,11 +73,14 @@ val appModule = module {
     factory { EvaluateBudgetAlertUseCase(get(), get(), get()) }
     factory { ProcessIncomingNotificationUseCase(get(), get(), get(), get(), get(), get()) }
 
+    // Segurança em Memória
+    single { AppLockManager() }
+
     // ViewModels
     viewModel { RootViewModel(get(), get()) }
     viewModel { OnboardingViewModel(get(), get()) }
     viewModel { DashboardViewModel(get(), get(), get(), get(), get()) }
-    viewModel { PendingViewModel(get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { AnalyticsViewModel(get()) }
-    viewModel { SettingsViewModel(get(), get(), get()) }
+    viewModel { PendingViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { AnalyticsViewModel(get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
 }

@@ -3,7 +3,6 @@ package com.meraki.financas.ui.dashboard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,9 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -43,12 +45,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.CurrencyInputField
 import com.meraki.financas.ui.components.MerakiPillButton
+import com.meraki.financas.ui.components.horizontalFadingEdge
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiBorder
 import com.meraki.financas.ui.theme.MerakiOnAcidLime
@@ -62,6 +69,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
+
+private val SHORT_MONTHS = listOf(
+    "jan", "fev", "mar", "abr", "mai", "jun",
+    "jul", "ago", "set", "out", "nov", "dez"
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +90,13 @@ fun AddTransactionSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    fun clearKeyboard() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
 
     var amountCents by remember { mutableLongStateOf(0L) }
     var merchantName by remember { mutableStateOf("") }
@@ -99,11 +118,19 @@ fun AddTransactionSheet(
 
     var selectedSubcategoryId by remember { mutableStateOf<Long?>(null) }
 
+    val categoryListState = rememberLazyListState()
+    val subcategoryListState = rememberLazyListState()
+
     LaunchedEffect(selectedCategoryGroup?.category?.id) {
         selectedSubcategoryId = sortedSubcategories
             .firstOrNull { it.name.equals("Outros", ignoreCase = true) }?.id
             ?: sortedSubcategories.firstOrNull()?.id
     }
+
+    val today = LocalDate.now()
+    val yesterday = today.minusDays(1)
+    val isToday = selectedDate == today
+    val isYesterday = selectedDate == yesterday
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -139,6 +166,10 @@ fun AddTransactionSheet(
                 singleLine = true,
                 label = { Text("Onde / Descrição") },
                 placeholder = { Text("Ex.: Mercado, Uber, Aporte CDB") },
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Next,
+                    capitalization = KeyboardCapitalization.Sentences
+                ),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MerakiSurfaceElevated,
@@ -162,6 +193,8 @@ fun AddTransactionSheet(
                     color = MerakiTextSecondary
                 )
                 LazyRow(
+                    state = categoryListState,
+                    modifier = Modifier.horizontalFadingEdge(categoryListState),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(categoriesWithSubcategories, key = { it.category.id }) { item ->
@@ -170,7 +203,10 @@ fun AddTransactionSheet(
                             label = item.category.name,
                             isSelected = isSelected,
                             leadingIcon = CategoryIconMapper.iconFor(item.category.iconKey),
-                            onClick = { selectedCategoryId = item.category.id }
+                            onClick = {
+                                clearKeyboard()
+                                selectedCategoryId = item.category.id
+                            }
                         )
                     }
                 }
@@ -184,6 +220,8 @@ fun AddTransactionSheet(
                         color = MerakiTextSecondary
                     )
                     LazyRow(
+                        state = subcategoryListState,
+                        modifier = Modifier.horizontalFadingEdge(subcategoryListState),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(sortedSubcategories, key = { it.id }) { sub ->
@@ -191,7 +229,10 @@ fun AddTransactionSheet(
                             SelectablePillChip(
                                 label = sub.name,
                                 isSelected = isSelected,
-                                onClick = { selectedSubcategoryId = sub.id }
+                                onClick = {
+                                    clearKeyboard()
+                                    selectedSubcategoryId = sub.id
+                                }
                             )
                         }
                     }
@@ -204,33 +245,47 @@ fun AddTransactionSheet(
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
-                Surface(
-                    onClick = { showDatePicker = true },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MerakiSurfaceElevated,
-                    border = BorderStroke(1.dp, MerakiBorder),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = formatPickerDateLabel(selectedDate),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MerakiTextPrimary
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarToday,
-                            contentDescription = "Alterar data",
-                            tint = MerakiAcidLime,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    SelectablePillChip(
+                        label = "Hoje",
+                        isSelected = isToday,
+                        onClick = {
+                            clearKeyboard()
+                            selectedDate = today
+                        }
+                    )
+                    SelectablePillChip(
+                        label = "Ontem",
+                        isSelected = isYesterday,
+                        onClick = {
+                            clearKeyboard()
+                            selectedDate = yesterday
+                        }
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    SelectablePillChip(
+                        label = if (!isToday && !isYesterday) {
+                            formatShortChipDate(selectedDate)
+                        } else {
+                            "Outra"
+                        },
+                        isSelected = !isToday && !isYesterday,
+                        leadingIcon = Icons.Rounded.CalendarToday,
+                        onClick = {
+                            clearKeyboard()
+                            showDatePicker = true
+                        }
+                    )
                 }
+                Text(
+                    text = formatPickerDateLabel(selectedDate, today, yesterday),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MerakiTextSecondary
+                )
             }
 
             OutlinedTextField(
@@ -239,6 +294,13 @@ fun AddTransactionSheet(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("Observação (opcional)") },
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                    capitalization = KeyboardCapitalization.Sentences
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { clearKeyboard() }
+                ),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MerakiSurfaceElevated,
@@ -264,6 +326,7 @@ fun AddTransactionSheet(
                 enabled = canSave,
                 onClick = {
                     val categoryId = selectedCategoryGroup?.category?.id ?: return@MerakiPillButton
+                    clearKeyboard()
                     val timestamp = if (selectedDate == LocalDate.now()) {
                         System.currentTimeMillis()
                     } else {
@@ -369,9 +432,23 @@ private fun SelectablePillChip(
     }
 }
 
-private fun formatPickerDateLabel(date: LocalDate): String {
-    val today = LocalDate.now()
-    val shortMonths = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
-    val formatted = "%02d %s %04d".format(Locale.US, date.dayOfMonth, shortMonths[date.monthValue - 1], date.year)
-    return if (date == today) "Hoje · $formatted" else formatted
+private fun formatShortChipDate(date: LocalDate): String =
+    "%02d %s".format(Locale.US, date.dayOfMonth, SHORT_MONTHS[date.monthValue - 1])
+
+private fun formatPickerDateLabel(
+    date: LocalDate,
+    today: LocalDate,
+    yesterday: LocalDate
+): String {
+    val formatted = "%02d %s %04d".format(
+        Locale.US,
+        date.dayOfMonth,
+        SHORT_MONTHS[date.monthValue - 1],
+        date.year
+    )
+    return when (date) {
+        today -> "Hoje · $formatted"
+        yesterday -> "Ontem · $formatted"
+        else -> formatted
+    }
 }

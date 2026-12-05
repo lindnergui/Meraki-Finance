@@ -1,0 +1,10 @@
+O Meraki Finanças é um aplicativo Android 100% offline, local-first e de código aberto para controle de orçamento mensal com máxima privacidade. Nenhum dado financeiro ou notificação bancária sai do seu dispositivo.
+
+Principais recursos:
+• Orçamento por envelopes percentuais: distribua sua renda mensal entre categorias personalizadas somando 100% e defina o dia de início do seu ciclo financeiro.
+• Captura automática por notificações: leia notificações de compras do Nubank, Itaú e Google Wallet diretamente no aparelho via NotificationListenerService, com detecção anti-duplicidade.
+• Categorização inteligente com auto-aprendizado: classifique gastos pendentes em poucos toques e salve regras de palavras-chave para categorizar compras futuras automaticamente.
+• Alertas locais de limite: receba avisos discretos quando uma categoria atingir 80% ou 100% do limite mensal.
+• Análises nativas e modo privacidade: acompanhe gráficos interativos de distribuição, evolução dos últimos 6 meses e rankings por subcategoria ou estabelecimento, com opção de ocultar valores na tela.
+• Segurança local: bloqueio opcional por biometria ou PIN do aparelho e proteção contra capturas de tela (FLAG_SECURE).
+• Backup sob seu controle: exporte e restaure seus dados em JSON ou exporte extratos mensais em CSV usando o seletor nativo de arquivos (SAF).

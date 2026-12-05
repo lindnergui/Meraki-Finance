@@ -4,7 +4,29 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Segundo plano: pico sutil de gráfico em Verde Oliva -->
     <path
-        android:fillColor="#D9FF66"
-        android:pathData="M31,73 L31,35 L41,35 L54,53 L67,35 L77,35 L77,73 L68,73 L68,49 L54,67 L40,49 L40,73 Z" />
+        android:pathData="M 40,63 L 54,42 L 68,63"
+        android:strokeAlpha="0.65"
+        android:strokeColor="#8FA842"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6" />
+
+    <!-- Primeiro plano: monograma M geométrico em Acid Lime -->
+    <path
+        android:pathData="M 33,72 L 33,36 L 54,60 L 75,36"
+        android:strokeColor="#D9FF66"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.5" />
+
+    <path
+        android:pathData="M 75,49 L 75,72"
+        android:strokeColor="#D9FF66"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.5" />
+
 </vector>
