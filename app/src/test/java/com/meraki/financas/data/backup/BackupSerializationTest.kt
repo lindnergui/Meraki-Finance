@@ -1,0 +1,140 @@
+package com.meraki.financas.data.backup
+
+import com.meraki.financas.data.local.entity.CategoryEntity
+import com.meraki.financas.data.local.entity.SubcategoryEntity
+import com.meraki.financas.data.local.entity.TransactionEntity
+import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.TransactionOrigin
+import com.meraki.financas.domain.model.TransactionStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+class BackupSerializationTest {
+
+    private fun sampleSnapshot(
+        schemaVersion: Int = MerakiBackupSnapshot.CURRENT_SCHEMA_VERSION,
+        categoryPercentages: List<Int> = listOf(9, 9, 32, 50)
+    ): MerakiBackupSnapshot = MerakiBackupSnapshot(
+        schemaVersion = schemaVersion,
+        exportedAt = 1_797_000_000_000L,
+        preferences = BackupPreferencesDto(
+            onboardingCompleted = true,
+            billingCycleStartDay = 5,
+            alertsEnabled = true,
+            warningThresholdPercent = 80,
+            monitoredPackages = listOf("com.nu.production", "com.itau")
+        ),
+        incomeSources = listOf(
+            BackupIncomeSourceDto(
+                id = 1L,
+                name = "Salário",
+                amountCents = 200_500L,
+                isActive = true,
+                createdAt = 1_796_000_000_000L
+            )
+        ),
+        categories = listOf(
+            BackupCategoryDto(1L, "Custos Fixos", categoryPercentages[0], "EXPENSE", "home", 0),
+            BackupCategoryDto(2L, "Conforto", categoryPercentages[1], "EXPENSE", "weekend", 1),
+            BackupCategoryDto(3L, "Metas", categoryPercentages[2], "GOAL", "flag", 2),
+            BackupCategoryDto(4L, "Liberdade Financeira", categoryPercentages[3], "GOAL", "trending_up", 3)
+        ),
+        subcategories = listOf(
+            BackupSubcategoryDto(1L, 1L, "Transporte", 0),
+            BackupSubcategoryDto(2L, 2L, "Restaurantes / Lazer", 0)
+        ),
+        keywordRules = listOf(
+            BackupKeywordRuleDto(1L, "uber", 1L, 1L, 5, 1_796_000_000_000L),
+            BackupKeywordRuleDto(2L, "ifood", 2L, 2L, 3, 1_796_000_000_000L)
+        ),
+        transactions = listOf(
+            BackupTransactionDto(
+                id = 10L,
+                amountCents = 4290L,
+                merchantName = "PADARIA SAO JOAO",
+                rawNotificationText = "Compra aprovada",
+                sourcePackage = "com.nu.production",
+                categoryId = 1L,
+                subcategoryId = 1L,
+                status = "CONFIRMED",
+                origin = "NOTIFICATION",
+                timestamp = 1_797_000_000_000L,
+                dedupHash = "4290_padaria sao joao",
+                notes = "Café da manhã"
+            )
+        )
+    )
+
+    @Test
+    fun `round-trip JSON preserva todos os dados do MerakiBackupSnapshot`() {
+        val original = sampleSnapshot()
+        val encoded = BackupManager.encodeSnapshot(original)
+        val decodedResult = BackupManager.decodeAndValidateSnapshot(encoded)
+
+        assertTrue(decodedResult.isSuccess)
+        assertEquals(original, decodedResult.getOrThrow())
+    }
+
+    @Test
+    fun `rejeita JSON invalido, schemaVersion incompativel e soma diferente de 100 por cento`() {
+        assertTrue(BackupManager.decodeAndValidateSnapshot("").isFailure)
+        assertTrue(BackupManager.decodeAndValidateSnapshot("{invalid_json").isFailure)
+
+        val wrongSchema = BackupManager.encodeSnapshot(sampleSnapshot(schemaVersion = 99))
+        assertTrue(BackupManager.decodeAndValidateSnapshot(wrongSchema).isFailure)
+
+        val invalidSum = BackupManager.encodeSnapshot(
+            sampleSnapshot(categoryPercentages = listOf(10, 10, 30, 40))
+        )
+        assertTrue(BackupManager.decodeAndValidateSnapshot(invalidSum).isFailure)
+    }
+
+    @Test
+    fun `formatTransactionsCsv gera BOM UTF-8, separador ponto-e-virgula, R$ pt-BR e escape correto`() {
+        val categories = listOf(
+            CategoryEntity(1L, "Custos Fixos", 9, CategoryType.EXPENSE, "home", 0)
+        )
+        val subcategories = listOf(
+            SubcategoryEntity(10L, 1L, "Mantimentos Básicos", 0)
+        )
+        val timestamp = LocalDateTime.of(2026, 12, 4, 18, 30)
+            .toInstant(ZoneOffset.UTC)
+            .toEpochMilli()
+
+        val transactions = listOf(
+            TransactionEntity(
+                id = 1L,
+                amountCents = 4290L,
+                merchantName = "Padaria \"Central\"; Matriz",
+                categoryId = 1L,
+                subcategoryId = 10L,
+                status = TransactionStatus.CONFIRMED,
+                origin = TransactionOrigin.MANUAL,
+                timestamp = timestamp,
+                notes = "Pão; café"
+            )
+        )
+
+        val csv = BackupManager.formatTransactionsCsv(
+            transactions = transactions,
+            categories = categories,
+            subcategories = subcategories,
+            zoneId = ZoneOffset.UTC
+        )
+
+        assertTrue(csv.startsWith("\uFEFF"))
+        val lines = csv.removePrefix("\uFEFF").lines()
+        assertEquals(2, lines.size)
+        assertEquals(
+            "Data;Estabelecimento;Categoria;Subcategoria;Origem;Valor (R\$);Observacoes",
+            lines[0]
+        )
+        assertEquals(
+            "04/12/2026 18:30;\"Padaria \"\"Central\"\"; Matriz\";Custos Fixos;Mantimentos Básicos;Manual;R\$ 42,90;\"Pão; café\"",
+            lines[1]
+        )
+    }
+}

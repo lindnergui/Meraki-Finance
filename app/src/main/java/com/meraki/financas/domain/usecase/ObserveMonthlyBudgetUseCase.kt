@@ -1,0 +1,153 @@
+package com.meraki.financas.domain.usecase
+
+import com.meraki.financas.data.local.entity.CategoryEntity
+import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.model.BudgetAlertLevel
+import com.meraki.financas.domain.model.CategoryBudgetSummary
+import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.MonthlyBudgetOverview
+import com.meraki.financas.domain.util.BillingCycleCalculator
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import java.time.LocalDate
+import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ObserveMonthlyBudgetUseCase(
+    private val budgetRepository: BudgetRepository,
+    private val transactionRepository: TransactionRepository,
+    private val dateProvider: () -> LocalDate = { LocalDate.now() },
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+) {
+    operator fun invoke(
+        referenceDate: LocalDate = dateProvider()
+    ): Flow<MonthlyBudgetOverview> {
+        return budgetRepository.settingsFlow.flatMapLatest { settings ->
+            val period = BillingCycleCalculator.calculate(
+                referenceDate = referenceDate,
+                billingCycleStartDay = settings.billingCycleStartDay,
+                zoneId = zoneIdProvider()
+            )
+
+            combine(
+                budgetRepository.observeTotalActiveIncomeCents(),
+                budgetRepository.observeCategories(),
+                transactionRepository.observeConfirmedInPeriod(
+                    startMillis = period.startMillis,
+                    endMillis = period.endMillis
+                ),
+                transactionRepository.observePendingCount()
+            ) { totalIncomeCents, categories, confirmedTransactions, pendingCount ->
+                val spentByCategory = confirmedTransactions
+                    .filter { it.categoryId != null }
+                    .groupBy { it.categoryId!! }
+                    .mapValues { (_, items) -> items.sumOf { it.amountCents } }
+
+                val categorySummaries = categories.map { category ->
+                    buildCategorySummary(
+                        category = category,
+                        totalIncomeCents = totalIncomeCents,
+                        spentCents = spentByCategory[category.id] ?: 0L,
+                        warningThresholdPercent = settings.warningThresholdPercent
+                    )
+                }
+
+                val totalSpentCents = confirmedTransactions.sumOf { it.amountCents }
+                val remainingCents = totalIncomeCents - totalSpentCents
+                val overallUsagePercent = if (totalIncomeCents > 0L) {
+                    (totalSpentCents.toDouble() * 100.0) / totalIncomeCents.toDouble()
+                } else {
+                    0.0
+                }
+
+                MonthlyBudgetOverview(
+                    period = period,
+                    totalIncomeCents = totalIncomeCents,
+                    totalSpentCents = totalSpentCents,
+                    remainingCents = remainingCents,
+                    overallUsagePercent = overallUsagePercent,
+                    categories = categorySummaries,
+                    pendingCount = pendingCount
+                )
+            }
+        }
+    }
+
+    private fun buildCategorySummary(
+        category: CategoryEntity,
+        totalIncomeCents: Long,
+        spentCents: Long,
+        warningThresholdPercent: Int
+    ): CategoryBudgetSummary {
+        val allocatedCents = calculateAllocatedCents(
+            totalIncomeCents = totalIncomeCents,
+            percentage = category.percentage
+        )
+        val remainingCents = allocatedCents - spentCents
+        val usageRatio = when {
+            allocatedCents > 0L -> spentCents.toFloat() / allocatedCents.toFloat()
+            spentCents > 0L -> 1f
+            else -> 0f
+        }
+        val usagePercent = when {
+            allocatedCents > 0L -> (spentCents.toDouble() * 100.0) / allocatedCents.toDouble()
+            spentCents > 0L -> 100.0
+            else -> 0.0
+        }
+        val alertLevel = evaluateAlertLevel(
+            type = category.type,
+            allocatedCents = allocatedCents,
+            spentCents = spentCents,
+            warningThresholdPercent = warningThresholdPercent
+        )
+
+        return CategoryBudgetSummary(
+            category = category,
+            allocatedCents = allocatedCents,
+            spentCents = spentCents,
+            remainingCents = remainingCents,
+            usageRatio = usageRatio,
+            usagePercent = usagePercent,
+            alertLevel = alertLevel
+        )
+    }
+
+    companion object {
+        /**
+         * Calcula o teto/meta alocado em centavos usando arredondamento half-up exato em Long.
+         */
+        fun calculateAllocatedCents(totalIncomeCents: Long, percentage: Int): Long {
+            if (totalIncomeCents <= 0L || percentage <= 0) return 0L
+            return ((totalIncomeCents * percentage) + 50L) / 100L
+        }
+
+        fun evaluateAlertLevel(
+            type: CategoryType,
+            allocatedCents: Long,
+            spentCents: Long,
+            warningThresholdPercent: Int
+        ): BudgetAlertLevel {
+            return when (type) {
+                CategoryType.EXPENSE -> when {
+                    allocatedCents <= 0L ->
+                        if (spentCents > 0L) BudgetAlertLevel.EXCEEDED_100 else BudgetAlertLevel.NORMAL
+                    spentCents >= allocatedCents -> BudgetAlertLevel.EXCEEDED_100
+                    (spentCents.toDouble() * 100.0) / allocatedCents.toDouble() >=
+                        warningThresholdPercent.toDouble() -> BudgetAlertLevel.WARNING_80
+                    else -> BudgetAlertLevel.NORMAL
+                }
+
+                CategoryType.GOAL -> {
+                    if (allocatedCents > 0L && spentCents >= allocatedCents) {
+                        BudgetAlertLevel.GOAL_REACHED
+                    } else {
+                        BudgetAlertLevel.NORMAL
+                    }
+                }
+            }
+        }
+    }
+}

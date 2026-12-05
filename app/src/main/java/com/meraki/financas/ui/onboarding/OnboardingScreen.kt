@@ -1,0 +1,769 @@
+package com.meraki.financas.ui.onboarding
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
+import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.ui.components.CategoryIconMapper
+import com.meraki.financas.ui.components.CurrencyInputField
+import com.meraki.financas.ui.components.MerakiBackground
+import com.meraki.financas.ui.components.MerakiButtonVariant
+import com.meraki.financas.ui.components.MerakiCard
+import com.meraki.financas.ui.components.MerakiHighlightCard
+import com.meraki.financas.ui.components.MerakiPillButton
+import com.meraki.financas.ui.theme.MerakiAcidLime
+import com.meraki.financas.ui.theme.MerakiAlertCritical
+import com.meraki.financas.ui.theme.MerakiAlertWarning
+import com.meraki.financas.ui.theme.MerakiBorder
+import com.meraki.financas.ui.theme.MerakiOnAcidLime
+import com.meraki.financas.ui.theme.MerakiSurface
+import com.meraki.financas.ui.theme.MerakiSurfaceElevated
+import com.meraki.financas.ui.theme.MerakiTextPrimary
+import com.meraki.financas.ui.theme.MerakiTextSecondary
+import org.koin.androidx.compose.koinViewModel
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val TOTAL_ONBOARDING_STEPS = 3
+
+@Composable
+fun OnboardingScreen(
+    onOnboardingFinished: () -> Unit,
+    viewModel: OnboardingViewModel = koinViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    fun refreshNotificationAccess() {
+        val granted = NotificationManagerCompat
+            .getEnabledListenerPackages(context)
+            .contains(context.packageName)
+        viewModel.updateNotificationPermissionStatus(granted)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        refreshNotificationAccess()
+    }
+
+    BackHandler(enabled = uiState.currentStep > 0) {
+        viewModel.previousStep()
+    }
+
+    MerakiBackground {
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = MerakiAcidLime)
+            }
+            return@MerakiBackground
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        ) {
+            OnboardingTopProgress(
+                currentStep = uiState.currentStep,
+                onBackClick = { viewModel.previousStep() }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            AnimatedContent(
+                targetState = uiState.currentStep,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    val slideIn = slideInHorizontally(animationSpec = tween(280)) { width ->
+                        if (forward) width / 3 else -width / 3
+                    } + fadeIn(animationSpec = tween(220))
+                    val slideOut = slideOutHorizontally(animationSpec = tween(240)) { width ->
+                        if (forward) -width / 3 else width / 3
+                    } + fadeOut(animationSpec = tween(180))
+                    slideIn togetherWith slideOut
+                },
+                label = "OnboardingStepTransition"
+            ) { step ->
+                when (step) {
+                    0 -> IncomeStepContent(
+                        uiState = uiState,
+                        onAddSource = viewModel::addIncomeDraft,
+                        onRemoveSource = viewModel::removeIncomeDraft,
+                        onNameChange = viewModel::updateIncomeName,
+                        onAmountChange = viewModel::updateIncomeAmount,
+                        onBillingDayChange = viewModel::updateBillingCycleStartDay
+                    )
+
+                    1 -> AllocationStepContent(
+                        uiState = uiState,
+                        onPercentageChange = viewModel::updateCategoryPercentage,
+                        onStepPercentage = viewModel::stepCategoryPercentage
+                    )
+
+                    else -> NotificationPermissionStepContent(
+                        uiState = uiState,
+                        onTogglePackage = viewModel::toggleBankPackage,
+                        onOpenSettings = {
+                            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        }
+                    )
+                }
+            }
+
+            if (uiState.errorMessage != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = uiState.errorMessage.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MerakiAlertCritical
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            when (uiState.currentStep) {
+                0 -> {
+                    MerakiPillButton(
+                        text = "Continuar",
+                        onClick = viewModel::nextStep,
+                        enabled = uiState.canProceedStep1,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                1 -> {
+                    MerakiPillButton(
+                        text = "Continuar",
+                        onClick = viewModel::nextStep,
+                        enabled = uiState.canProceedStep2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                else -> {
+                    MerakiPillButton(
+                        text = if (uiState.isSaving) "Salvando..." else "Começar a usar",
+                        onClick = { viewModel.completeOnboarding(onOnboardingFinished) },
+                        enabled = !uiState.isSaving,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingTopProgress(
+    currentStep: Int,
+    onBackClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (currentStep > 0) {
+                    IconButton(
+                        onClick = onBackClick,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Voltar",
+                            tint = MerakiTextPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                    text = "meraki",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MerakiAcidLime
+                )
+            }
+
+            Text(
+                text = "Passo ${currentStep + 1} de $TOTAL_ONBOARDING_STEPS",
+                style = MaterialTheme.typography.labelMedium,
+                color = MerakiTextSecondary
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            repeat(TOTAL_ONBOARDING_STEPS) { index ->
+                val isActive = index <= currentStep
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(if (isActive) MerakiAcidLime else MerakiSurfaceElevated)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IncomeStepContent(
+    uiState: OnboardingUiState,
+    onAddSource: () -> Unit,
+    onRemoveSource: (Int) -> Unit,
+    onNameChange: (Int, String) -> Unit,
+    onAmountChange: (Int, Long) -> Unit,
+    onBillingDayChange: (Int) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column {
+                Text(
+                    text = "Sua Renda Mensal",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MerakiTextPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Some suas fontes de entrada para calcularmos os limites e metas do seu mês.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MerakiTextSecondary
+                )
+            }
+        }
+
+        item {
+            MerakiHighlightCard {
+                Text(
+                    text = "TOTAL DA RENDA MENSAL",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MerakiAcidLime
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = CurrencyFormatter.formatCents(uiState.totalIncomeCents),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = MerakiTextPrimary
+                )
+            }
+        }
+
+        items(uiState.incomeDrafts, key = { it.localId }) { draft ->
+            MerakiCard(contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Fonte de renda",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MerakiTextSecondary
+                    )
+                    if (uiState.incomeDrafts.size > 1) {
+                        IconButton(
+                            onClick = { onRemoveSource(draft.localId) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Remover fonte",
+                                tint = MerakiTextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = draft.name,
+                    onValueChange = { onNameChange(draft.localId, it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Nome (ex.: Salário, Freelance)") },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MerakiSurfaceElevated,
+                        unfocusedContainerColor = MerakiSurfaceElevated,
+                        focusedBorderColor = MerakiAcidLime,
+                        unfocusedBorderColor = MerakiBorder,
+                        focusedTextColor = MerakiTextPrimary,
+                        unfocusedTextColor = MerakiTextPrimary,
+                        focusedLabelColor = MerakiAcidLime,
+                        unfocusedLabelColor = MerakiTextSecondary,
+                        cursorColor = MerakiAcidLime
+                    )
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CurrencyInputField(
+                    amountCents = draft.amountCents,
+                    onAmountCentsChange = { onAmountChange(draft.localId, it) },
+                    label = "Valor mensal"
+                )
+            }
+        }
+
+        item {
+            MerakiPillButton(
+                text = "Adicionar outra fonte",
+                onClick = onAddSource,
+                variant = MerakiButtonVariant.Secondary,
+                leadingIcon = Icons.Rounded.Add,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            MerakiCard(contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Início do ciclo mensal",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MerakiTextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Dia em que seu orçamento reinicia",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MerakiTextSecondary
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SmallStepIconButton(
+                            icon = Icons.Rounded.Remove,
+                            contentDescription = "Diminuir dia",
+                            enabled = uiState.billingCycleStartDay > 1,
+                            onClick = { onBillingDayChange(uiState.billingCycleStartDay - 1) }
+                        )
+                        Text(
+                            text = "Dia ${uiState.billingCycleStartDay}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MerakiAcidLime
+                        )
+                        SmallStepIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = "Aumentar dia",
+                            enabled = uiState.billingCycleStartDay < 28,
+                            onClick = { onBillingDayChange(uiState.billingCycleStartDay + 1) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllocationStepContent(
+    uiState: OnboardingUiState,
+    onPercentageChange: (Long, Int) -> Unit,
+    onStepPercentage: (Long, Int) -> Unit
+) {
+    val isExact = uiState.totalPercentage == 100
+    val delta = uiState.percentageDelta
+    val statusText = when {
+        isExact -> "Total alocado: 100%"
+        delta > 0 -> "Total alocado: ${uiState.totalPercentage}% (faltam $delta%)"
+        else -> "Total alocado: ${uiState.totalPercentage}% (sobram ${abs(delta)}%)"
+    }
+    val statusColor = if (isExact) MerakiAcidLime else MerakiAlertCritical
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            text = "Divisão do Orçamento",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MerakiTextPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Ajuste os percentuais das categorias para fechar exatamente 100%.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MerakiTextSecondary
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = statusColor.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.6f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = statusColor
+                )
+                Text(
+                    text = CurrencyFormatter.formatCents(uiState.totalIncomeCents),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MerakiTextSecondary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(uiState.categoryDrafts, key = { it.categoryId }) { category ->
+                val allocatedCents = ObserveMonthlyBudgetUseCase.calculateAllocatedCents(
+                    totalIncomeCents = uiState.totalIncomeCents,
+                    percentage = category.percentage
+                )
+                val isGoal = category.type == CategoryType.GOAL
+                val badgeText = if (isGoal) "Meta de aporte" else "Teto de gasto"
+                val badgeColor = if (isGoal) MerakiAcidLime else MerakiTextSecondary
+
+                MerakiCard(contentPadding = PaddingValues(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MerakiSurfaceElevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = CategoryIconMapper.iconFor(category.iconKey),
+                                    contentDescription = null,
+                                    tint = MerakiAcidLime,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = category.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MerakiTextPrimary
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = badgeColor.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = badgeText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "${category.percentage}%",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MerakiAcidLime
+                            )
+                            Text(
+                                text = CurrencyFormatter.formatCents(allocatedCents),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MerakiTextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SmallStepIconButton(
+                            icon = Icons.Rounded.Remove,
+                            contentDescription = "Diminuir 1%",
+                            enabled = category.percentage > 0,
+                            onClick = { onStepPercentage(category.categoryId, -1) }
+                        )
+                        Slider(
+                            value = category.percentage.toFloat(),
+                            onValueChange = { value ->
+                                onPercentageChange(category.categoryId, value.roundToInt())
+                            },
+                            valueRange = 0f..100f,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MerakiAcidLime,
+                                activeTrackColor = MerakiAcidLime,
+                                inactiveTrackColor = MerakiSurfaceElevated
+                            )
+                        )
+                        SmallStepIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = "Aumentar 1%",
+                            enabled = category.percentage < 100,
+                            onClick = { onStepPercentage(category.categoryId, 1) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationPermissionStepContent(
+    uiState: OnboardingUiState,
+    onTogglePackage: (String) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column {
+                Text(
+                    text = "Leitura de Notificações",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MerakiTextPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "O Meraki é 100% offline. Nenhum dado ou notificação sai do seu celular — lemos apenas os apps bancários que você escolher.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MerakiTextSecondary
+                )
+            }
+        }
+
+        item {
+            val statusGranted = uiState.isNotificationAccessGranted
+            val statusColor = if (statusGranted) MerakiAcidLime else MerakiAlertWarning
+            MerakiCard(contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(statusColor.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (statusGranted) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = statusColor
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (statusGranted) "Permissão ativa" else "Permissão pendente",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = statusColor
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (statusGranted) {
+                                "Captura automática pronta para os apps selecionados."
+                            } else {
+                                "Você pode ativar agora ou mais tarde nos Ajustes."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MerakiTextSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                MerakiPillButton(
+                    text = if (statusGranted) "Revisar acesso às notificações" else "Conceder acesso às notificações",
+                    onClick = onOpenSettings,
+                    variant = MerakiButtonVariant.Secondary,
+                    leadingIcon = Icons.Rounded.Shield,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item {
+            Text(
+                text = "Apps monitorados (whitelist)",
+                style = MaterialTheme.typography.titleSmall,
+                color = MerakiTextPrimary
+            )
+        }
+
+        items(OnboardingUiState.BANK_OPTIONS, key = { it.packageName }) { option ->
+            val enabled = option.packageName in uiState.monitoredPackages
+            MerakiCard(
+                onClick = { onTogglePackage(option.packageName) },
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = option.displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MerakiTextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = option.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MerakiTextSecondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { onTogglePackage(option.packageName) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MerakiOnAcidLime,
+                            checkedTrackColor = MerakiAcidLime,
+                            uncheckedThumbColor = MerakiTextSecondary,
+                            uncheckedTrackColor = MerakiSurfaceElevated,
+                            uncheckedBorderColor = MerakiBorder
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallStepIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = MerakiSurfaceElevated,
+        border = BorderStroke(1.dp, MerakiBorder),
+        modifier = Modifier.size(36.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) MerakiTextPrimary else MerakiTextSecondary.copy(alpha = 0.4f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}

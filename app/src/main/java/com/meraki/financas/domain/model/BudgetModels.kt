@@ -1,0 +1,34 @@
+package com.meraki.financas.domain.model
+
+import com.meraki.financas.data.local.entity.CategoryEntity
+import com.meraki.financas.domain.util.BillingCyclePeriod
+
+data class CategoryBudgetSummary(
+    val category: CategoryEntity,
+    val allocatedCents: Long,
+    val spentCents: Long,
+    val remainingCents: Long,
+    val usageRatio: Float,
+    val usagePercent: Double,
+    val alertLevel: BudgetAlertLevel
+)
+
+data class MonthlyBudgetOverview(
+    val period: BillingCyclePeriod,
+    val totalIncomeCents: Long,
+    val totalSpentCents: Long,
+    val remainingCents: Long,
+    val overallUsagePercent: Double,
+    val categories: List<CategoryBudgetSummary>,
+    val pendingCount: Int
+)
+
+data class BudgetAlertEvent(
+    val cycleKey: String,
+    val categoryId: Long,
+    val categoryName: String,
+    val alertLevel: BudgetAlertLevel,
+    val spentCents: Long,
+    val allocatedCents: Long,
+    val usagePercent: Double
+)

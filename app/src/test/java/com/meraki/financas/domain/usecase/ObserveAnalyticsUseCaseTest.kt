@@ -1,0 +1,162 @@
+package com.meraki.financas.domain.usecase
+
+import com.meraki.financas.data.local.entity.CategoryEntity
+import com.meraki.financas.data.local.entity.CategoryWithSubcategories
+import com.meraki.financas.data.local.entity.SubcategoryEntity
+import com.meraki.financas.data.local.entity.TransactionEntity
+import com.meraki.financas.data.preferences.BudgetSettings
+import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.TransactionOrigin
+import com.meraki.financas.domain.model.TransactionStatus
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+class ObserveAnalyticsUseCaseTest {
+
+    private val budgetRepository: BudgetRepository = mockk()
+    private val transactionRepository: TransactionRepository = mockk()
+
+    private val categories = listOf(
+        CategoryEntity(1L, "Custos Fixos", 9, CategoryType.EXPENSE, "home", 0),
+        CategoryEntity(2L, "Conforto", 9, CategoryType.EXPENSE, "weekend", 1),
+        CategoryEntity(3L, "Metas", 32, CategoryType.GOAL, "flag", 2),
+        CategoryEntity(4L, "Liberdade Financeira", 50, CategoryType.GOAL, "trending_up", 3)
+    )
+
+    private val categoriesWithSubs = listOf(
+        CategoryWithSubcategories(
+            category = categories[0],
+            subcategories = listOf(
+                SubcategoryEntity(11L, 1L, "Transporte", 0),
+                SubcategoryEntity(12L, 1L, "Mantimentos Básicos", 1)
+            )
+        ),
+        CategoryWithSubcategories(
+            category = categories[1],
+            subcategories = listOf(
+                SubcategoryEntity(21L, 2L, "Restaurantes / Lazer", 0)
+            )
+        ),
+        CategoryWithSubcategories(category = categories[2], subcategories = emptyList()),
+        CategoryWithSubcategories(category = categories[3], subcategories = emptyList())
+    )
+
+    private fun createUseCase(): ObserveAnalyticsUseCase {
+        val observeMonthlyBudgetUseCase = ObserveMonthlyBudgetUseCase(
+            budgetRepository = budgetRepository,
+            transactionRepository = transactionRepository,
+            dateProvider = { LocalDate.of(2026, 12, 15) },
+            zoneIdProvider = { ZoneOffset.UTC }
+        )
+        return ObserveAnalyticsUseCase(
+            observeMonthlyBudgetUseCase = observeMonthlyBudgetUseCase,
+            budgetRepository = budgetRepository,
+            transactionRepository = transactionRepository,
+            dateProvider = { LocalDate.of(2026, 12, 15) },
+            zoneIdProvider = { ZoneOffset.UTC }
+        )
+    }
+
+    private fun utcMillis(year: Int, month: Int, day: Int): Long =
+        LocalDateTime.of(year, month, day, 12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+
+    @Test
+    fun `calcula historico de 6 meses e rankings de subcategorias e estabelecimentos`() = runTest {
+        val julyTx = confirmedTx(1L, 10_000L, "Mercado Julho", 1L, 12L, utcMillis(2026, 7, 10))
+        val novTx = confirmedTx(2L, 25_000L, "Viagem Novembro", 2L, 21L, utcMillis(2026, 11, 15))
+        val decTxs = listOf(
+            confirmedTx(3L, 12_000L, "Padaria São João", 1L, 12L, utcMillis(2026, 12, 2)),
+            confirmedTx(4L, 8_000L, "PADARIA SAO JOAO", 1L, 12L, utcMillis(2026, 12, 5)),
+            confirmedTx(5L, 10_000L, "iFood", 2L, 21L, utcMillis(2026, 12, 6)),
+            confirmedTx(6L, 5_000L, "Uber", 1L, 11L, utcMillis(2026, 12, 8))
+        )
+
+        every { budgetRepository.settingsFlow } returns flowOf(BudgetSettings(billingCycleStartDay = 1))
+        every { budgetRepository.observeTotalActiveIncomeCents() } returns flowOf(200_500L)
+        every { budgetRepository.observeCategories() } returns flowOf(categories)
+        every { budgetRepository.observeCategoriesWithSubcategories() } returns flowOf(categoriesWithSubs)
+        every { transactionRepository.observePendingCount() } returns flowOf(0)
+
+        every { transactionRepository.observeConfirmedInPeriod(any(), any()) } answers {
+            val start = firstArg<Long>()
+            val end = secondArg<Long>()
+            val all = listOf(julyTx, novTx) + decTxs
+            flowOf(all.filter { it.timestamp >= start && it.timestamp < end })
+        }
+
+        val analytics = createUseCase().invoke(LocalDate.of(2026, 12, 15)).first()
+
+        assertEquals(6, analytics.monthlyHistory.size)
+        assertEquals(listOf("Jul", "Ago", "Set", "Out", "Nov", "Dez"), analytics.monthlyHistory.map { it.shortLabel })
+        assertEquals(10_000L, analytics.monthlyHistory[0].spentCents)
+        assertEquals(0L, analytics.monthlyHistory[1].spentCents)
+        assertEquals(25_000L, analytics.monthlyHistory[4].spentCents)
+        assertEquals(35_000L, analytics.monthlyHistory[5].spentCents)
+        assertTrue(analytics.monthlyHistory[5].isSelected)
+        assertFalse(analytics.monthlyHistory[4].isSelected)
+
+        // Top subcategorias do ciclo atual (total = 35_000L)
+        assertEquals(3, analytics.topSubcategories.size)
+        assertEquals("Mantimentos Básicos", analytics.topSubcategories[0].subcategoryName)
+        assertEquals(20_000L, analytics.topSubcategories[0].spentCents)
+        assertEquals("Restaurantes / Lazer", analytics.topSubcategories[1].subcategoryName)
+        assertEquals(10_000L, analytics.topSubcategories[1].spentCents)
+        assertEquals("Transporte", analytics.topSubcategories[2].subcategoryName)
+        assertEquals(5_000L, analytics.topSubcategories[2].spentCents)
+
+        // Top estabelecimentos agrupados por nome normalizado
+        assertEquals(3, analytics.topMerchants.size)
+        assertEquals(20_000L, analytics.topMerchants[0].spentCents)
+        assertEquals(2, analytics.topMerchants[0].transactionCount)
+        assertEquals(10_000L, analytics.topMerchants[1].spentCents)
+        assertEquals(5_000L, analytics.topMerchants[2].spentCents)
+    }
+
+    @Test
+    fun `comporta-se com seguranca em mes sem transacoes e renda zero`() = runTest {
+        every { budgetRepository.settingsFlow } returns flowOf(BudgetSettings(billingCycleStartDay = 1))
+        every { budgetRepository.observeTotalActiveIncomeCents() } returns flowOf(0L)
+        every { budgetRepository.observeCategories() } returns flowOf(categories)
+        every { budgetRepository.observeCategoriesWithSubcategories() } returns flowOf(categoriesWithSubs)
+        every { transactionRepository.observePendingCount() } returns flowOf(0)
+        every { transactionRepository.observeConfirmedInPeriod(any(), any()) } returns flowOf(emptyList())
+
+        val analytics = createUseCase().invoke(LocalDate.of(2026, 12, 15)).first()
+
+        assertEquals(6, analytics.monthlyHistory.size)
+        assertTrue(analytics.monthlyHistory.all { it.spentCents == 0L })
+        assertTrue(analytics.topSubcategories.isEmpty())
+        assertTrue(analytics.topMerchants.isEmpty())
+        assertEquals(0.0, analytics.monthlyOverview.overallUsagePercent, 0.0001)
+    }
+
+    private fun confirmedTx(
+        id: Long,
+        amountCents: Long,
+        merchant: String,
+        categoryId: Long,
+        subcategoryId: Long,
+        timestamp: Long
+    ) = TransactionEntity(
+        id = id,
+        amountCents = amountCents,
+        merchantName = merchant,
+        categoryId = categoryId,
+        subcategoryId = subcategoryId,
+        status = TransactionStatus.CONFIRMED,
+        origin = TransactionOrigin.MANUAL,
+        timestamp = timestamp
+    )
+}
