@@ -1,12 +1,11 @@
 O Meraki Finance é um aplicativo Android 100% offline, local-first e de código aberto para controle de orçamento mensal com máxima privacidade. Nenhum dado financeiro ou notificação bancária sai do seu dispositivo.
 
 Principais recursos:
-• Orçamento 100% flexível por envelopes percentuais: use o método Meraki, 50/30/20 ou crie suas próprias categorias e metas somando 100%, definindo o dia de início do seu ciclo financeiro.
-• Captura automática para bancos do Brasil: leia notificações de compras e Pix enviados de mais de 20 bancos e carteiras (Nubank, Itaú, Inter, C6 Bank, BB, Bradesco, Santander, Caixa, BTG, PicPay, Mercado Pago, Google Wallet, Samsung Wallet e apps adicionais), localmente via NotificationListenerService e com detecção anti-duplicidade.
-• Parcelamentos (Nx) e despesas recorrentes: divida compras parceladas com projeção automática nos próximos ciclos e gere despesas fixas recorrentes sem duplicidade.
-• Categorização inteligente com auto-aprendizado: classifique gastos pendentes em poucos toques, divida uma compra entre categorias e salve regras de palavras-chave para automatizar os próximos lançamentos.
-• Alertas locais de limite: receba avisos discretos quando uma categoria atingir 80% ou 100% do limite mensal.
-• Análises nativas e modo privacidade: acompanhe gráficos interativos de distribuição, evolução dos últimos 6 meses, compromissos futuros de parcelas e rankings por subcategoria ou estabelecimento, com opção de ocultar valores na tela.
-• Diagnóstico local de notificações (opt-in): inspecione eventos capturados em memória RAM para validar formatos bancários sem gravar nada em disco.
-• Segurança local: bloqueio opcional por biometria ou PIN do aparelho e proteção contra capturas de tela (FLAG_SECURE).
-• Backup sob seu controle: exporte e restaure seus dados em JSON ou exporte extratos mensais em CSV usando o seletor nativo de arquivos (SAF).
+• Orçamento 100% flexível por envelopes percentuais: comece pelo modelo Meraki Padrão, Clássico 50/30/20 ou Foco em Reserva, ou personalize categorias e metas somando 100%.
+• Ciclo de salário inteligente: defina o reinício mensal por dia fixo (1–28), N-ésimo dia útil (com atalho para 5º dia útil) ou último dia útil do mês.
+• Suporte multi-moeda e bilíngue: escolha entre Real (R$), Dólar ($), Euro (€) e Libra (£), e alterne o idioma entre Português (Brasil) e Inglês direto no aplicativo.
+• Captura automática bilíngue (opt-in): lê localmente notificações de compras e Pix enviados de bancos brasileiros e fintechs globais (Nubank, Itaú, Inter, C6 Bank, BB, Bradesco, Santander, Caixa, BTG, PicPay, Mercado Pago, Wise, Revolut, Google Wallet, Samsung Wallet e pacotes customizados) com trava anti-duplicidade.
+• Pendentes, parcelamentos (Nx), split e recorrência: categorize em dois toques com auto-aprendizado, divida um lançamento entre categorias, projete parcelas futuras e automatize despesas fixas.
+• Análises, marcador de ritmo e Widgets Jetpack Glance: gráficos nativos, marcador de ritmo do mês nas barras de gasto, saldo livre diário e widgets na tela inicial que respeitam o Modo Privacidade.
+• Transparência e segurança local: zero permissão INTERNET no manifesto, bloqueio opcional por biometria/PIN, proteção contra capturas de tela (FLAG_SECURE) e diagnóstico em RAM (opt-in).
+• Backups criptografados e relatórios A4: exporte em JSON criptografado (AES-256-GCM offline), JSON padrão, planilha CSV ou relatório mensal em PDF via seletor nativo (SAF).

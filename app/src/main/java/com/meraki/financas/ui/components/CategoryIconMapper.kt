@@ -1,5 +1,6 @@
 package com.meraki.financas.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Bolt
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.rounded.Weekend
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.meraki.financas.R
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiAlertWarning
@@ -27,7 +29,7 @@ import com.meraki.financas.ui.theme.MerakiOliveGreen
 
 data class SelectableCategoryIcon(
     val key: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector
 )
 
@@ -37,22 +39,22 @@ data class SelectableCategoryIcon(
 object CategoryIconMapper {
 
     val SELECTABLE_ICONS: List<SelectableCategoryIcon> = listOf(
-        SelectableCategoryIcon("home", "Casa", Icons.Rounded.Home),
-        SelectableCategoryIcon("weekend", "Lazer", Icons.Rounded.Weekend),
-        SelectableCategoryIcon("flag", "Meta", Icons.Rounded.Flag),
-        SelectableCategoryIcon("trending_up", "Investimentos", Icons.AutoMirrored.Rounded.TrendingUp),
-        SelectableCategoryIcon("restaurant", "Alimentação", Icons.Rounded.Restaurant),
-        SelectableCategoryIcon("directions_car", "Transporte", Icons.Rounded.DirectionsCar),
-        SelectableCategoryIcon("shopping_bag", "Compras", Icons.Rounded.ShoppingBag),
-        SelectableCategoryIcon("health", "Saúde", Icons.Rounded.MedicalServices),
-        SelectableCategoryIcon("school", "Educação", Icons.Rounded.School),
-        SelectableCategoryIcon("subscriptions", "Assinaturas", Icons.Rounded.Subscriptions),
-        SelectableCategoryIcon("flight", "Viagens", Icons.Rounded.Flight),
-        SelectableCategoryIcon("pets", "Pets", Icons.Rounded.Pets),
-        SelectableCategoryIcon("savings", "Reserva", Icons.Rounded.Savings),
-        SelectableCategoryIcon("work", "Trabalho", Icons.Rounded.Work),
-        SelectableCategoryIcon("bolt", "Contas", Icons.Rounded.Bolt),
-        SelectableCategoryIcon("category", "Geral", Icons.Rounded.Category)
+        SelectableCategoryIcon("home", R.string.icon_home, Icons.Rounded.Home),
+        SelectableCategoryIcon("weekend", R.string.icon_weekend, Icons.Rounded.Weekend),
+        SelectableCategoryIcon("flag", R.string.icon_flag, Icons.Rounded.Flag),
+        SelectableCategoryIcon("trending_up", R.string.icon_trending_up, Icons.AutoMirrored.Rounded.TrendingUp),
+        SelectableCategoryIcon("restaurant", R.string.icon_restaurant, Icons.Rounded.Restaurant),
+        SelectableCategoryIcon("directions_car", R.string.icon_car, Icons.Rounded.DirectionsCar),
+        SelectableCategoryIcon("shopping_bag", R.string.icon_shopping, Icons.Rounded.ShoppingBag),
+        SelectableCategoryIcon("health", R.string.icon_health, Icons.Rounded.MedicalServices),
+        SelectableCategoryIcon("school", R.string.icon_school, Icons.Rounded.School),
+        SelectableCategoryIcon("subscriptions", R.string.icon_subscriptions, Icons.Rounded.Subscriptions),
+        SelectableCategoryIcon("flight", R.string.icon_flight, Icons.Rounded.Flight),
+        SelectableCategoryIcon("pets", R.string.icon_pets, Icons.Rounded.Pets),
+        SelectableCategoryIcon("savings", R.string.icon_savings, Icons.Rounded.Savings),
+        SelectableCategoryIcon("work", R.string.icon_work, Icons.Rounded.Work),
+        SelectableCategoryIcon("bolt", R.string.icon_bolt, Icons.Rounded.Bolt),
+        SelectableCategoryIcon("category", R.string.icon_category, Icons.Rounded.Category)
     )
 
     val CURATED_COLOR_HEXES: List<String> = listOf(

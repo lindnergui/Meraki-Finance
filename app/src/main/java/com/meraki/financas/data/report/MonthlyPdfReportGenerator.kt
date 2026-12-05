@@ -8,8 +8,10 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import java.io.OutputStream
+import java.util.Locale
 import kotlin.math.ceil
 
 /**
@@ -21,6 +23,8 @@ class MonthlyPdfReportGenerator {
     fun generate(data: MonthlyPdfReportData, outputStream: OutputStream) {
         val pdfDocument = PdfDocument()
         try {
+            val labels = PdfReportLabels.forLanguageTag(data.languageTag)
+            val locale = Locale.forLanguageTag(data.languageTag)
             val paints = PdfPaints()
             val page1Layout = estimateFirstPageRemainingHeight(data)
             val firstPageCapacity = if (page1Layout > TABLE_MIN_BLOCK_HEIGHT) {
@@ -55,27 +59,29 @@ class MonthlyPdfReportGenerator {
             val pageInfo1 = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
             val page1 = pdfDocument.startPage(pageInfo1)
             val canvas1 = page1.canvas
-            var y = drawFirstPageHeader(canvas1, data, paints)
-            y = drawExecutiveSummary(canvas1, data, y, paints)
-            y = drawCategoriesSection(canvas1, data, y, paints)
+            var y = drawFirstPageHeader(canvas1, data, labels, paints)
+            y = drawExecutiveSummary(canvas1, data, y, labels, locale, paints)
+            y = drawCategoriesSection(canvas1, data, y, labels, locale, paints)
             if (data.topSubcategories.isNotEmpty()) {
-                y = drawSubcategoriesSection(canvas1, data, y, paints)
+                y = drawSubcategoriesSection(canvas1, data, y, labels, locale, paints)
             }
 
             if (data.transactions.isEmpty()) {
-                drawEmptyTransactionsNote(canvas1, y, paints)
+                drawEmptyTransactionsNote(canvas1, y, labels, paints)
             } else if (hasTxOnPage1) {
                 drawTransactionsTableSlice(
                     canvas = canvas1,
                     rows = data.transactions.slice(txPages.first()),
                     startY = y,
-                    title = "Extrato de Lançamentos (${data.transactions.size})",
+                    title = "${labels.transactionsTitle} (${data.transactions.size})",
+                    currency = data.currency,
+                    labels = labels,
                     paints = paints
                 )
             } else {
-                drawContinuationHint(canvas1, y, data.transactions.size, paints)
+                drawContinuationHint(canvas1, y, data.transactions.size, labels, paints)
             }
-            drawFooter(canvas1, data.generatedAtLabel, 1, totalPages, paints)
+            drawFooter(canvas1, data.generatedAtLabel, 1, totalPages, labels, paints)
             pdfDocument.finishPage(page1)
 
             // --- Páginas de continuação ---
@@ -89,10 +95,12 @@ class MonthlyPdfReportGenerator {
                     canvas = canvas,
                     rows = data.transactions.slice(range),
                     startY = contY,
-                    title = "Extrato de Lançamentos (continuação)",
+                    title = "${labels.transactionsTitle} (${labels.transactionsContinuedSuffix})",
+                    currency = data.currency,
+                    labels = labels,
                     paints = paints
                 )
-                drawFooter(canvas, data.generatedAtLabel, pageNumber, totalPages, paints)
+                drawFooter(canvas, data.generatedAtLabel, pageNumber, totalPages, labels, paints)
                 pdfDocument.finishPage(page)
             }
 
@@ -117,13 +125,14 @@ class MonthlyPdfReportGenerator {
     private fun drawFirstPageHeader(
         canvas: Canvas,
         data: MonthlyPdfReportData,
+        labels: PdfReportLabels,
         paints: PdfPaints
     ): Float {
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), HEADER_HEIGHT, paints.headerBg)
         canvas.drawRect(0f, HEADER_HEIGHT - 4f, PAGE_WIDTH.toFloat(), HEADER_HEIGHT, paints.limeAccent)
 
         canvas.drawText("MERAKI FINANCE", MARGIN_X, 34f, paints.headerBrand)
-        canvas.drawText("Relatório Financeiro Mensal", MARGIN_X, 56f, paints.headerTitle)
+        canvas.drawText(labels.reportSubtitle, MARGIN_X, 56f, paints.headerTitle)
 
         val metaRight = buildString {
             append(data.cycleLabel)
@@ -134,7 +143,7 @@ class MonthlyPdfReportGenerator {
         }
         paints.headerMeta.textAlign = Paint.Align.RIGHT
         canvas.drawText(metaRight, PAGE_WIDTH - MARGIN_X, 36f, paints.headerMeta)
-        canvas.drawText("Emitido em ${data.generatedAtLabel}", PAGE_WIDTH - MARGIN_X, 56f, paints.headerSubMeta)
+        canvas.drawText("${labels.issuedAtPrefix} ${data.generatedAtLabel}", PAGE_WIDTH - MARGIN_X, 56f, paints.headerSubMeta)
         paints.headerMeta.textAlign = Paint.Align.LEFT
 
         return HEADER_HEIGHT + 18f
@@ -155,23 +164,25 @@ class MonthlyPdfReportGenerator {
         canvas: Canvas,
         data: MonthlyPdfReportData,
         startY: Float,
+        labels: PdfReportLabels,
+        locale: Locale,
         paints: PdfPaints
     ): Float {
-        canvas.drawText("Resumo Executivo", MARGIN_X, startY + 12f, paints.sectionTitle)
+        canvas.drawText(labels.executiveSummaryTitle, MARGIN_X, startY + 12f, paints.sectionTitle)
         val top = startY + 20f
         val gap = 8f
         val boxWidth = (CONTENT_WIDTH - (gap * 3)) / 4f
         val boxHeight = SUMMARY_BLOCK_HEIGHT - 20f
 
         val cards = listOf(
-            Triple("Renda Orçada", CurrencyFormatter.formatCents(data.totalIncomeCents), COLOR_DARK_TEXT),
-            Triple("Total Utilizado", CurrencyFormatter.formatCents(data.totalSpentCents), COLOR_DARK_TEXT),
+            Triple(labels.budgetedIncomeLabel, CurrencyFormatter.formatCents(data.totalIncomeCents, data.currency), COLOR_DARK_TEXT),
+            Triple(labels.totalSpentLabel, CurrencyFormatter.formatCents(data.totalSpentCents, data.currency), COLOR_DARK_TEXT),
             Triple(
-                "Saldo Disponível",
-                CurrencyFormatter.formatCents(data.remainingCents),
+                labels.availableBalanceLabel,
+                CurrencyFormatter.formatCents(data.remainingCents, data.currency),
                 if (data.remainingCents < 0L) COLOR_CRITICAL else COLOR_POSITIVE_DARK
             ),
-            Triple("Uso do Orçamento", CurrencyFormatter.formatPercentage(data.overallUsagePercent), COLOR_DARK_TEXT)
+            Triple(labels.budgetUsageLabel, CurrencyFormatter.formatPercentage(data.overallUsagePercent, locale = locale), COLOR_DARK_TEXT)
         )
 
         cards.forEachIndexed { index, (label, value, valueColor) ->
@@ -192,36 +203,34 @@ class MonthlyPdfReportGenerator {
         canvas: Canvas,
         data: MonthlyPdfReportData,
         startY: Float,
+        labels: PdfReportLabels,
+        locale: Locale,
         paints: PdfPaints
     ): Float {
-        canvas.drawText("Desempenho por Categoria", MARGIN_X, startY + 12f, paints.sectionTitle)
+        canvas.drawText(labels.categoryPerformanceTitle, MARGIN_X, startY + 12f, paints.sectionTitle)
         var y = startY + SECTION_HEADER_HEIGHT
 
         // Cabeçalho da tabela de categorias
         canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 16f, paints.tableHeaderBg)
-        canvas.drawText("Categoria", MARGIN_X + 6f, y + 11f, paints.tableHeaderText)
-        canvas.drawText("Tipo", MARGIN_X + 162f, y + 11f, paints.tableHeaderText)
+        canvas.drawText(labels.columnCategory, MARGIN_X + 6f, y + 11f, paints.tableHeaderText)
+        canvas.drawText(labels.columnType, MARGIN_X + 162f, y + 11f, paints.tableHeaderText)
         paints.tableHeaderText.textAlign = Paint.Align.RIGHT
-        canvas.drawText("Orçado", MARGIN_X + 265f, y + 11f, paints.tableHeaderText)
-        canvas.drawText("Utilizado", MARGIN_X + 345f, y + 11f, paints.tableHeaderText)
-        canvas.drawText("Restante", MARGIN_X + 425f, y + 11f, paints.tableHeaderText)
-        canvas.drawText("Uso", PAGE_WIDTH - MARGIN_X - 6f, y + 11f, paints.tableHeaderText)
+        canvas.drawText(labels.columnBudgeted, MARGIN_X + 265f, y + 11f, paints.tableHeaderText)
+        canvas.drawText(labels.columnSpent, MARGIN_X + 345f, y + 11f, paints.tableHeaderText)
+        canvas.drawText(labels.columnRemaining, MARGIN_X + 425f, y + 11f, paints.tableHeaderText)
+        canvas.drawText(labels.columnUsage, PAGE_WIDTH - MARGIN_X - 6f, y + 11f, paints.tableHeaderText)
         paints.tableHeaderText.textAlign = Paint.Align.LEFT
         y += 18f
 
         data.categories.forEach { summary ->
-            val typeLabel = if (summary.category.type == CategoryType.GOAL) "Meta" else "Teto"
+            val typeLabel = if (summary.category.type == CategoryType.GOAL) labels.typeGoal else labels.typeCap
             val barColor = when {
                 summary.category.type == CategoryType.GOAL -> COLOR_OLIVE
                 summary.alertLevel == BudgetAlertLevel.EXCEEDED_100 -> COLOR_CRITICAL
                 summary.alertLevel == BudgetAlertLevel.WARNING_80 -> COLOR_WARNING
                 else -> COLOR_OLIVE
             }
-            val remainingText = if (summary.remainingCents < 0L) {
-                "-${CurrencyFormatter.formatCents(-summary.remainingCents)}"
-            } else {
-                CurrencyFormatter.formatCents(summary.remainingCents)
-            }
+            val remainingText = CurrencyFormatter.formatCents(summary.remainingCents, data.currency)
 
             canvas.drawText(
                 truncateText(summary.category.name, paints.bodyText, 150f),
@@ -232,13 +241,23 @@ class MonthlyPdfReportGenerator {
             canvas.drawText(typeLabel, MARGIN_X + 162f, y + 12f, paints.mutedText)
 
             paints.bodyText.textAlign = Paint.Align.RIGHT
-            canvas.drawText(CurrencyFormatter.formatCents(summary.allocatedCents), MARGIN_X + 265f, y + 12f, paints.bodyText)
-            canvas.drawText(CurrencyFormatter.formatCents(summary.spentCents), MARGIN_X + 345f, y + 12f, paints.bodyText)
+            canvas.drawText(
+                CurrencyFormatter.formatCents(summary.allocatedCents, data.currency),
+                MARGIN_X + 265f,
+                y + 12f,
+                paints.bodyText
+            )
+            canvas.drawText(
+                CurrencyFormatter.formatCents(summary.spentCents, data.currency),
+                MARGIN_X + 345f,
+                y + 12f,
+                paints.bodyText
+            )
             paints.bodyText.color = if (summary.remainingCents < 0L) COLOR_CRITICAL else COLOR_DARK_TEXT
             canvas.drawText(remainingText, MARGIN_X + 425f, y + 12f, paints.bodyText)
             paints.bodyText.color = COLOR_DARK_TEXT
             canvas.drawText(
-                CurrencyFormatter.formatPercentage(summary.usagePercent),
+                CurrencyFormatter.formatPercentage(summary.usagePercent, locale = locale),
                 PAGE_WIDTH - MARGIN_X - 6f,
                 y + 12f,
                 paints.bodyText
@@ -272,9 +291,11 @@ class MonthlyPdfReportGenerator {
         canvas: Canvas,
         data: MonthlyPdfReportData,
         startY: Float,
+        labels: PdfReportLabels,
+        locale: Locale,
         paints: PdfPaints
     ): Float {
-        canvas.drawText("Principais Subcategorias", MARGIN_X, startY + 12f, paints.sectionTitle)
+        canvas.drawText(labels.topSubcategoriesTitle, MARGIN_X, startY + 12f, paints.sectionTitle)
         var y = startY + SECTION_HEADER_HEIGHT
         val colWidth = (CONTENT_WIDTH - 16f) / 2f
 
@@ -282,7 +303,7 @@ class MonthlyPdfReportGenerator {
             pair.forEachIndexed { idx, item ->
                 val x = MARGIN_X + idx * (colWidth + 16f)
                 val leftText = "${item.subcategoryName} (${item.categoryName})"
-                val valueText = "${CurrencyFormatter.formatCents(item.spentCents)} · ${CurrencyFormatter.formatPercentage(item.sharePercent)}"
+                val valueText = "${CurrencyFormatter.formatCents(item.spentCents, data.currency)} · ${CurrencyFormatter.formatPercentage(item.sharePercent, locale = locale)}"
                 canvas.drawText(truncateText(leftText, paints.mutedText, colWidth - 95f), x, y + 11f, paints.mutedText)
                 paints.bodyText.textAlign = Paint.Align.RIGHT
                 canvas.drawText(valueText, x + colWidth, y + 11f, paints.bodyText)
@@ -294,10 +315,15 @@ class MonthlyPdfReportGenerator {
         return y + 14f
     }
 
-    private fun drawEmptyTransactionsNote(canvas: Canvas, startY: Float, paints: PdfPaints) {
-        canvas.drawText("Extrato de Lançamentos", MARGIN_X, startY + 12f, paints.sectionTitle)
+    private fun drawEmptyTransactionsNote(
+        canvas: Canvas,
+        startY: Float,
+        labels: PdfReportLabels,
+        paints: PdfPaints
+    ) {
+        canvas.drawText(labels.transactionsTitle, MARGIN_X, startY + 12f, paints.sectionTitle)
         canvas.drawText(
-            "Nenhum lançamento confirmado registrado neste ciclo financeiro.",
+            labels.emptyTransactionsMessage,
             MARGIN_X,
             startY + 32f,
             paints.mutedText
@@ -308,11 +334,17 @@ class MonthlyPdfReportGenerator {
         canvas: Canvas,
         startY: Float,
         totalTransactions: Int,
+        labels: PdfReportLabels,
         paints: PdfPaints
     ) {
-        canvas.drawText("Extrato de Lançamentos ($totalTransactions itens)", MARGIN_X, startY + 12f, paints.sectionTitle)
         canvas.drawText(
-            "Os lançamentos detalhados deste ciclo iniciam na próxima página.",
+            "${labels.transactionsTitle} ($totalTransactions ${labels.itemsCountUnit})",
+            MARGIN_X,
+            startY + 12f,
+            paints.sectionTitle
+        )
+        canvas.drawText(
+            labels.continuationHintMessage,
             MARGIN_X,
             startY + 30f,
             paints.mutedText
@@ -324,17 +356,19 @@ class MonthlyPdfReportGenerator {
         rows: List<PdfTransactionRow>,
         startY: Float,
         title: String,
+        currency: SupportedCurrency,
+        labels: PdfReportLabels,
         paints: PdfPaints
     ) {
         canvas.drawText(title, MARGIN_X, startY + 12f, paints.sectionTitle)
         var y = startY + SECTION_HEADER_HEIGHT
 
         canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + TABLE_HEADER_HEIGHT, paints.tableHeaderBg)
-        canvas.drawText("Data", MARGIN_X + 6f, y + 12f, paints.tableHeaderText)
-        canvas.drawText("Estabelecimento", MARGIN_X + 54f, y + 12f, paints.tableHeaderText)
-        canvas.drawText("Categoria / Subitem", MARGIN_X + 275f, y + 12f, paints.tableHeaderText)
+        canvas.drawText(labels.columnDate, MARGIN_X + 6f, y + 12f, paints.tableHeaderText)
+        canvas.drawText(labels.columnMerchant, MARGIN_X + 54f, y + 12f, paints.tableHeaderText)
+        canvas.drawText(labels.columnCategorySub, MARGIN_X + 275f, y + 12f, paints.tableHeaderText)
         paints.tableHeaderText.textAlign = Paint.Align.RIGHT
-        canvas.drawText("Valor", PAGE_WIDTH - MARGIN_X - 6f, y + 12f, paints.tableHeaderText)
+        canvas.drawText(labels.columnAmount, PAGE_WIDTH - MARGIN_X - 6f, y + 12f, paints.tableHeaderText)
         paints.tableHeaderText.textAlign = Paint.Align.LEFT
         y += TABLE_HEADER_HEIGHT
 
@@ -360,7 +394,7 @@ class MonthlyPdfReportGenerator {
             )
             paints.bodyText.textAlign = Paint.Align.RIGHT
             canvas.drawText(
-                CurrencyFormatter.formatCents(row.amountCents),
+                CurrencyFormatter.formatCents(row.amountCents, currency),
                 PAGE_WIDTH - MARGIN_X - 6f,
                 y + 13f,
                 paints.bodyText
@@ -377,13 +411,14 @@ class MonthlyPdfReportGenerator {
         generatedAtLabel: String,
         pageNumber: Int,
         totalPages: Int,
+        labels: PdfReportLabels,
         paints: PdfPaints
     ) {
         val footerY = PAGE_HEIGHT - 22f
         canvas.drawLine(MARGIN_X, footerY - 12f, PAGE_WIDTH - MARGIN_X, footerY - 12f, paints.rowDivider)
-        canvas.drawText("Meraki Finance · 100% Offline · Gerado em $generatedAtLabel", MARGIN_X, footerY, paints.footerText)
+        canvas.drawText("${labels.footerLeftPrefix} $generatedAtLabel", MARGIN_X, footerY, paints.footerText)
         paints.footerText.textAlign = Paint.Align.RIGHT
-        canvas.drawText("Página $pageNumber de $totalPages", PAGE_WIDTH - MARGIN_X, footerY, paints.footerText)
+        canvas.drawText(labels.footerPageFormat.format(Locale.US, pageNumber, totalPages), PAGE_WIDTH - MARGIN_X, footerY, paints.footerText)
         paints.footerText.textAlign = Paint.Align.LEFT
     }
 

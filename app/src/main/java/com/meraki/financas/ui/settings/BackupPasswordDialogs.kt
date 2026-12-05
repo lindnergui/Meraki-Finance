@@ -1,5 +1,8 @@
 package com.meraki.financas.ui.settings
 
+import androidx.compose.ui.res.stringResource
+import com.meraki.financas.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,7 +61,7 @@ fun ExportBackupChooserDialog(
         textContentColor = MerakiTextSecondary,
         title = {
             Text(
-                text = "Escolha o formato do backup",
+                text = stringResource(R.string.backup_chooser_title),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -84,13 +87,13 @@ fun ExportBackupChooserDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Backup Criptografado com Senha",
+                                text = stringResource(R.string.backup_encrypted_title),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MerakiAcidLime
                             )
                         }
                         Text(
-                            text = "Recomendado para guardar na nuvem (AES-256-GCM 100% offline).",
+                            text = stringResource(R.string.backup_encrypted_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MerakiTextPrimary
                         )
@@ -110,12 +113,12 @@ fun ExportBackupChooserDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Backup JSON Padrão (Sem senha)",
+                            text = stringResource(R.string.backup_plain_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = MerakiTextPrimary
                         )
                         Text(
-                            text = "Arquivo legível em texto puro para transferência local rápida.",
+                            text = stringResource(R.string.backup_plain_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MerakiTextSecondary
                         )
@@ -126,7 +129,7 @@ fun ExportBackupChooserDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = MerakiTextSecondary)
+                Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
             }
         }
     )
@@ -152,40 +155,46 @@ fun ExportEncryptedPasswordDialog(
         textContentColor = MerakiTextSecondary,
         title = {
             Text(
-                text = "Proteger backup com senha",
+                text = stringResource(R.string.backup_set_password_title),
                 style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "A senha não pode ser recuperada depois. Guarde-a em local seguro para restaurar este backup.",
+                    text = stringResource(R.string.backup_set_password_warning),
                     style = MaterialTheme.typography.bodySmall,
                     color = MerakiTextSecondary
                 )
                 PasswordOutlinedField(
                     value = password,
                     onValueChange = { password = it },
-                    label = "Senha (mín. ${BackupCrypto.MIN_PASSWORD_LENGTH} caracteres)",
+                    label = stringResource(
+                        R.string.backup_password_min_label,
+                        BackupCrypto.MIN_PASSWORD_LENGTH
+                    ),
                     showPassword = showPassword,
                     onToggleVisibility = { showPassword = !showPassword }
                 )
                 PasswordOutlinedField(
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it },
-                    label = "Confirmar senha",
+                    label = stringResource(R.string.backup_password_confirm_label),
                     showPassword = showPassword,
                     onToggleVisibility = { showPassword = !showPassword }
                 )
                 if (tooShort) {
                     Text(
-                        text = "Use pelo menos ${BackupCrypto.MIN_PASSWORD_LENGTH} caracteres.",
+                        text = stringResource(
+                            R.string.backup_password_too_short,
+                            BackupCrypto.MIN_PASSWORD_LENGTH
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MerakiAlertCritical
                     )
                 } else if (mismatch) {
                     Text(
-                        text = "As senhas não conferem.",
+                        text = stringResource(R.string.backup_password_mismatch),
                         style = MaterialTheme.typography.labelSmall,
                         color = MerakiAlertCritical
                     )
@@ -198,14 +207,14 @@ fun ExportEncryptedPasswordDialog(
                 onClick = { onConfirmPassword(password.toCharArray()) }
             ) {
                 Text(
-                    text = "Continuar",
+                    text = stringResource(R.string.common_continue),
                     color = if (canConfirm) MerakiAcidLime else MerakiTextSecondary
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = MerakiTextSecondary)
+                Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
             }
         }
     )
@@ -228,21 +237,21 @@ fun RestoreEncryptedPasswordDialog(
         textContentColor = MerakiTextSecondary,
         title = {
             Text(
-                text = "Desbloquear backup",
+                text = stringResource(R.string.backup_unlock_title),
                 style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Este backup está criptografado com AES-256-GCM. Informe a senha usada na exportação para restaurar seus dados.",
+                    text = stringResource(R.string.backup_unlock_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MerakiTextSecondary
                 )
                 PasswordOutlinedField(
                     value = password,
                     onValueChange = { password = it },
-                    label = "Senha do backup",
+                    label = stringResource(R.string.backup_password_label),
                     showPassword = showPassword,
                     onToggleVisibility = { showPassword = !showPassword }
                 )
@@ -262,7 +271,9 @@ fun RestoreEncryptedPasswordDialog(
                 onClick = { onConfirmPassword(password.toCharArray()) }
             ) {
                 Text(
-                    text = if (isBusy) "Descriptografando..." else "Restaurar",
+                    text = stringResource(
+                        if (isBusy) R.string.backup_decrypting else R.string.settings_restore_confirm_cta
+                    ),
                     color = if (!isBusy && password.isNotEmpty()) MerakiAcidLime else MerakiTextSecondary
                 )
             }
@@ -272,7 +283,7 @@ fun RestoreEncryptedPasswordDialog(
                 enabled = !isBusy,
                 onClick = onDismiss
             ) {
-                Text("Cancelar", color = MerakiTextSecondary)
+                Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
             }
         }
     )
@@ -298,7 +309,13 @@ private fun PasswordOutlinedField(
             IconButton(onClick = onToggleVisibility) {
                 Icon(
                     imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = if (showPassword) "Ocultar senha" else "Mostrar senha",
+                    contentDescription = stringResource(
+                        if (showPassword) {
+                            R.string.backup_hide_password_desc
+                        } else {
+                            R.string.backup_show_password_desc
+                        }
+                    ),
                     tint = MerakiTextSecondary
                 )
             }

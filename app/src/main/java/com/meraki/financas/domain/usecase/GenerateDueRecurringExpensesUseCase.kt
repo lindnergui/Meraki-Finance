@@ -4,10 +4,12 @@ import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.RecurringExpenseRepository
 import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.model.TransactionStatus
 import com.meraki.financas.domain.util.BillingCycleCalculator
 import com.meraki.financas.domain.util.BillingCyclePeriod
+import com.meraki.financas.domain.util.CurrentDateProvider
 import com.meraki.financas.service.MerakiNotificationHelper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -15,6 +17,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * Gera automaticamente os lançamentos de despesas fixas recorrentes cuja data de
@@ -29,11 +32,15 @@ class GenerateDueRecurringExpensesUseCase(
     private val notificationHelper: MerakiNotificationHelper,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
-    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() }
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() },
+    private val currentDateProvider: CurrentDateProvider? = null,
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     private val mutex = Mutex()
 
-    suspend operator fun invoke(referenceDate: LocalDate = dateProvider()): Int = mutex.withLock {
+    suspend operator fun invoke(
+        referenceDate: LocalDate = currentDateProvider?.today() ?: dateProvider()
+    ): Int = mutex.withLock {
         val settings = budgetRepository.getSettingsSnapshot()
         if (!settings.onboardingCompleted) return@withLock 0
 
@@ -41,11 +48,20 @@ class GenerateDueRecurringExpensesUseCase(
         if (activeExpenses.isEmpty()) return@withLock 0
 
         val zoneId = zoneIdProvider()
+        val locale = localeProvider()
         val period = BillingCycleCalculator.calculate(
             referenceDate = referenceDate,
             billingCycleStartDay = settings.billingCycleStartDay,
-            zoneId = zoneId
+            zoneId = zoneId,
+            mode = settings.billingCycleMode,
+            businessDay = settings.billingCycleBusinessDay,
+            locale = locale
         )
+        val defaultRecurringNote = if (AppLanguage.isPortuguese(locale)) {
+            DEFAULT_RECURRING_NOTE_PT_BR
+        } else {
+            DEFAULT_RECURRING_NOTE_EN
+        }
 
         val generatedEntities = mutableListOf<TransactionEntity>()
         val affectedCategoryIds = linkedSetOf<Long>()
@@ -75,7 +91,7 @@ class GenerateDueRecurringExpensesUseCase(
                     status = TransactionStatus.CONFIRMED,
                     origin = TransactionOrigin.MANUAL,
                     timestamp = dueTimestamp,
-                    notes = expense.notes ?: DEFAULT_RECURRING_NOTE,
+                    notes = expense.notes ?: defaultRecurringNote,
                     recurringExpenseId = expense.id,
                     recurringCycleKey = period.cycleKey
                 )
@@ -130,6 +146,7 @@ class GenerateDueRecurringExpensesUseCase(
 
     companion object {
         private const val DEFAULT_GENERATION_HOUR = 9
-        private const val DEFAULT_RECURRING_NOTE = "Despesa fixa recorrente"
+        private const val DEFAULT_RECURRING_NOTE_PT_BR = "Despesa fixa recorrente"
+        private const val DEFAULT_RECURRING_NOTE_EN = "Recurring fixed expense"
     }
 }

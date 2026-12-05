@@ -1,0 +1,1 @@
+100% offline, open-source budget manager with bank notification capture.

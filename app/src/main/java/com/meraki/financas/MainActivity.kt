@@ -12,12 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.meraki.financas.domain.util.CurrentDateProvider
 import com.meraki.financas.service.MerakiNotificationHelper
 import com.meraki.financas.ui.navigation.MerakiNavHost
 import com.meraki.financas.ui.navigation.RootViewModel
@@ -25,16 +26,19 @@ import com.meraki.financas.ui.security.AppLockManager
 import com.meraki.financas.ui.security.BiometricAuthHelper
 import com.meraki.financas.ui.security.MerakiLockScreen
 import com.meraki.financas.ui.theme.MerakiTheme
+import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import java.time.LocalDate
 
-class MainActivity : FragmentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private val rootViewModel: RootViewModel by viewModel()
     private val appLockManager: AppLockManager by inject()
+    private val currentDateProvider: CurrentDateProvider by inject()
+    private val widgetUpdater: MerakiWidgetUpdater by inject()
 
     private var lastSyncedRecurringDate: LocalDate? = null
     private val pendingNavigationTrigger = MutableStateFlow(0)
@@ -98,11 +102,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val today = LocalDate.now()
-        if (lastSyncedRecurringDate != today) {
-            lastSyncedRecurringDate = today
-            rootViewModel.syncRecurringExpenses()
-        }
         val state = rootViewModel.uiState.value
         if (!state.isLoading) {
             appLockManager.onAppForegrounded(
@@ -111,6 +110,19 @@ class MainActivity : FragmentActivity() {
                 nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                 lockTimeoutSeconds = state.lockTimeoutSeconds
             )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val dateRolledOver = currentDateProvider.refreshIfNeeded()
+        val today = currentDateProvider.today()
+        if (dateRolledOver || lastSyncedRecurringDate != today) {
+            lastSyncedRecurringDate = today
+            rootViewModel.syncRecurringExpenses()
+        }
+        if (dateRolledOver) {
+            widgetUpdater.requestUpdateAll()
         }
     }
 

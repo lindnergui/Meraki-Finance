@@ -27,7 +27,8 @@ data class ParsedNotification(
 )
 
 /**
- * Parser puro em Kotlin (sem dependências Android) para notificações bancárias e carteiras do Brasil.
+ * Parser puro em Kotlin (sem dependências Android) para notificações bancárias e carteiras
+ * nacionais e internacionais (PT + EN, multi-moeda em centavos inteiros [Long]).
  */
 class NotificationParser {
 
@@ -39,21 +40,23 @@ class NotificationParser {
         if (rawText.isBlank()) return null
 
         val normalizedAll = TextNormalizer.normalize(rawText)
-        if (IGNORED_TERMS.any { term -> normalizedAll.contains(term) }) {
+        if (IGNORED_TERMS.any { term -> normalizedAll.contains(term) } ||
+            ENGLISH_IGNORED_REGEX.containsMatchIn(normalizedAll)
+        ) {
             return null
         }
 
-        val amountMatch = BRL_AMOUNT_REGEX.find(rawText) ?: return null
-        val amountCents = parseBrlDigitsToCents(amountMatch) ?: return null
+        val amountMatch = MULTI_CURRENCY_AMOUNT_REGEX.find(rawText) ?: return null
+        val amountCents = parseMatchedAmountToCents(amountMatch) ?: return null
         if (amountCents <= 0L) return null
 
         val isWallet = SupportedBankCatalog.isWalletPackage(input.packageName)
         if (isWallet) {
             if (input.title.isBlank()) return null
         } else {
-            val hasOutgoingIndicator = OUTGOING_INDICATORS.any { indicator ->
-                normalizedAll.contains(indicator)
-            }
+            val hasOutgoingIndicator =
+                OUTGOING_INDICATORS.any { indicator -> normalizedAll.contains(indicator) } ||
+                    ENGLISH_OUTGOING_REGEX.containsMatchIn(normalizedAll)
             if (!hasOutgoingIndicator) return null
         }
 
@@ -86,7 +89,7 @@ class NotificationParser {
 
     fun extractInstallmentHint(
         text: String,
-        primaryAmountRange: IntRange? = BRL_AMOUNT_REGEX.find(text)?.range
+        primaryAmountRange: IntRange? = MULTI_CURRENCY_AMOUNT_REGEX.find(text)?.range
     ): InstallmentHint? {
         if (text.isBlank()) return null
 
@@ -153,11 +156,17 @@ class NotificationParser {
         return deduped.joinToString(" ")
     }
 
-    private fun parseBrlDigitsToCents(match: MatchResult): Long? {
-        val digitsOnly = match.groupValues[1]
-            .replace(".", "")
-            .replace(",", "")
-        return digitsOnly.toLongOrNull()
+    private fun parseMatchedAmountToCents(match: MatchResult): Long? {
+        val rawNumber = match.groupValues[1].ifEmpty { match.groupValues[2] }.trim()
+        if (rawNumber.isEmpty()) return null
+
+        val hasDecimalCents = DECIMAL_SUFFIX_REGEX.containsMatchIn(rawNumber)
+        return if (hasDecimalCents) {
+            rawNumber.replace(".", "").replace(",", "").toLongOrNull()
+        } else {
+            val wholeUnits = rawNumber.replace(".", "").replace(",", "").toLongOrNull() ?: return null
+            if (wholeUnits > Long.MAX_VALUE / 100L) null else wholeUnits * 100L
+        }
     }
 
     private fun extractMerchantName(
@@ -174,24 +183,12 @@ class NotificationParser {
 
         val searchTargets = listOf(body, title).filter { it.isNotBlank() }
 
-        for (target in searchTargets) {
-            ESTABELECIMENTO_REGEX.find(target)?.let { match ->
-                val cleaned = cleanMerchantSuffixes(match.groupValues[1])
-                if (cleaned.isNotBlank()) return cleaned
-            }
-        }
-
-        for (target in searchTargets) {
-            EM_MERCHANT_REGEX.find(target)?.let { match ->
-                val cleaned = cleanMerchantSuffixes(match.groupValues[1])
-                if (cleaned.isNotBlank()) return cleaned
-            }
-        }
-
-        for (target in searchTargets) {
-            PARA_MERCHANT_REGEX.find(target)?.let { match ->
-                val cleaned = cleanMerchantSuffixes(match.groupValues[1])
-                if (cleaned.isNotBlank()) return cleaned
+        for (pattern in MERCHANT_EXTRACTION_PATTERNS) {
+            for (target in searchTargets) {
+                pattern.find(target)?.let { match ->
+                    val cleaned = cleanMerchantSuffixes(match.groupValues[1])
+                    if (cleaned.isNotBlank()) return cleaned
+                }
             }
         }
 
@@ -223,31 +220,72 @@ class NotificationParser {
         private const val MIN_INSTALLMENTS = 2
         private const val MAX_INSTALLMENTS = 48
 
-        private val BRL_AMOUNT_REGEX = Regex("""R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})""")
-        private val INSTALLMENT_WITH_PER_AMOUNT_REGEX = Regex(
-            """\b(\d{1,2})\s*x\s+de\s+R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})""",
+        private const val CURRENCY_PREFIX_PATTERN = """(?:R\$|US\$|\$|€|£|\b(?:BRL|USD|EUR|GBP)\b)"""
+        private const val CURRENCY_SUFFIX_PATTERN = """(?:BRL|USD|EUR|GBP)\b"""
+        private const val AMOUNT_NUMBER_PATTERN =
+            """(?:\d{1,3}(?:[.,]\d{3})+[.,]\d{2}|\d+[.,]\d{2}|\d+(?![.,]\d))"""
+
+        private val DECIMAL_SUFFIX_REGEX = Regex("""[.,]\d{2}$""")
+
+        private val MULTI_CURRENCY_AMOUNT_REGEX = Regex(
+            """(?:$CURRENCY_PREFIX_PATTERN\s*($AMOUNT_NUMBER_PATTERN)|($AMOUNT_NUMBER_PATTERN)\s+$CURRENCY_SUFFIX_PATTERN)""",
             RegexOption.IGNORE_CASE
         )
+
+        private val INSTALLMENT_WITH_PER_AMOUNT_REGEX = Regex(
+            """\b(\d{1,2})\s*x\s+(?:de|of)\s+$CURRENCY_PREFIX_PATTERN?\s*($AMOUNT_NUMBER_PATTERN)""",
+            RegexOption.IGNORE_CASE
+        )
+
         private val INSTALLMENT_COUNT_REGEX = Regex(
             """(?:\bem\s+|\bparcelad[ao]\s+(?:em\s+)?|\b)(\d{1,2})\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)""",
             RegexOption.IGNORE_CASE
         )
+
         private val ESTABELECIMENTO_REGEX = Regex(
-            """\b(?:no\s+)?estabelecimento\s*:?\s*(?!R\$)(.+)""",
+            """\b(?:no\s+)?estabelecimento\s*:?\s*(?!$CURRENCY_PREFIX_PATTERN)(.+)""",
             RegexOption.IGNORE_CASE
         )
         private val EM_MERCHANT_REGEX = Regex(
-            """\bem\s+(?!R\$|\d{2}/\d{2}|\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|seu\s+cart[aã]o\b|sua\s+conta\b|parcelas?\b)(.+)""",
+            """\bem\s+(?!$CURRENCY_PREFIX_PATTERN|\d{2}/\d{2}|\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|seu\s+cart[aã]o\b|sua\s+conta\b|parcelas?\b)(.+)""",
             RegexOption.IGNORE_CASE
         )
         private val PARA_MERCHANT_REGEX = Regex(
-            """\bpara\s+(?!o\s+cart[aã]o\b|a\s+conta\b|sua\s+conta\b)(.+)""",
+            """\bpara\s+(?!$CURRENCY_PREFIX_PATTERN|o\s+cart[aã]o\b|a\s+conta\b|sua\s+conta\b)(.+)""",
             RegexOption.IGNORE_CASE
         )
+        private val AT_MERCHANT_REGEX = Regex(
+            """\bat\s+(?!$CURRENCY_PREFIX_PATTERN|your\s+card\b|the\s+atm\b|\d{1,2}[:.]\d{2})(.+)""",
+            RegexOption.IGNORE_CASE
+        )
+        private val TO_MERCHANT_REGEX = Regex(
+            """\bto\s+(?!$CURRENCY_PREFIX_PATTERN|your\s+(?:account|card)\b|confirm\b|view\b|verify\b|see\b)(.+)""",
+            RegexOption.IGNORE_CASE
+        )
+        private val WITH_MERCHANT_REGEX = Regex(
+            """\bwith\s+(?!$CURRENCY_PREFIX_PATTERN|your\s+card\b|card\b|ending\b|apple\s+pay\b|google\s+pay\b)(.+)""",
+            RegexOption.IGNORE_CASE
+        )
+        private val ON_MERCHANT_REGEX = Regex(
+            """\bon\s+(?!$CURRENCY_PREFIX_PATTERN|your\s+card\b|card\b|the\s+card\b|\d{1,2}[/-]\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b|(?:mon|tue|wed|thu|fri|sat|sun)\b)(.+)""",
+            RegexOption.IGNORE_CASE
+        )
+
+        private val MERCHANT_EXTRACTION_PATTERNS = listOf(
+            ESTABELECIMENTO_REGEX,
+            EM_MERCHANT_REGEX,
+            PARA_MERCHANT_REGEX,
+            AT_MERCHANT_REGEX,
+            TO_MERCHANT_REGEX,
+            WITH_MERCHANT_REGEX,
+            ON_MERCHANT_REGEX
+        )
+
         private val BANK_SUFFIX_REGEX = Regex(
-            """(?:\s*,\s*|\s+)(?:(?:para\s+o\s+cart[aã]o|no\s+cart[aã]o|com\s+o\s+cart[aã]o|do\s+cart[aã]o|cart[aã]o\s+(?:com\s+)?final|no\s+valor\s+de|com\s+final|final\s+\d{4}|[àa]s\s+\d{1,2}[:h]\d{2}|em\s+\d{2}/\d{2}|no\s+dia\s+\d{2}/\d{2}|em\s+\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|parcelad[ao]\s+em\s+\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|aprovada|pelo\s+app)\b|(?:de\s+)?R\$\s?\d|\d{1,2}\s*x\s+de\s+R\$).*""",
+            """(?:\s*,\s*|\s+)(?:(?:para\s+o\s+cart[aã]o|no\s+cart[aã]o|com\s+o\s+cart[aã]o|do\s+cart[aã]o|cart[aã]o\s+(?:com\s+)?final|no\s+valor\s+de|com\s+final|final\s+\d{4}|[àa]s\s+\d{1,2}[:h]\d{2}|em\s+\d{2}/\d{2}|no\s+dia\s+\d{2}/\d{2}|em\s+\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|parcelad[ao]\s+em\s+\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|aprovada|pelo\s+app|using\s+(?:your\s+)?card|with\s+(?:your\s+)?card|ending\s+in|on\s+your\s+card|on\s+card|on\s+\d{1,2}[/-]\d{1,2}|at\s+\d{1,2}[:.]\d{2})\b|(?:de\s+|for\s+|of\s+)?$CURRENCY_PREFIX_PATTERN\s?\d|\d+(?:[.,]\d+)?\s*$CURRENCY_SUFFIX_PATTERN|\d{1,2}\s*x\s+(?:de|of)\s+$CURRENCY_PREFIX_PATTERN?).*""",
             RegexOption.IGNORE_CASE
         )
+
         private val GATEWAY_PREFIX_REGEX = Regex(
             """^(?:pagseguro|mercpago|mercadopago|picpay|sumup|stone|cielo|rede|pag|mp|pg|ec|ifd)\s*\*\s*"""
         )
@@ -255,7 +293,7 @@ class NotificationParser {
         private val WHITESPACE_REGEX = Regex("""\s+""")
 
         private val TRAILING_NOISE_TOKENS = setOf(
-            "ltda", "sa", "me", "epp", "eireli", "br", "brasil"
+            "ltda", "sa", "me", "epp", "eireli", "br", "brasil", "llc", "inc", "ltd"
         )
 
         private val IGNORED_TERMS = listOf(
@@ -284,6 +322,11 @@ class NotificationParser {
             "saldo insuficiente"
         )
 
+        private val ENGLISH_IGNORED_REGEX = Regex(
+            """\b(?:you\s+received|received|direct\s+deposit|deposit|refunded|refund|reimbursement|statement\s+is\s+ready|statement\s+ready|bill\s+ready|verification\s+code|security\s+code|one[- ]time|otp|declined|failed|cancelled|canceled|limit\s+increased|promotion|offer)\b""",
+            RegexOption.IGNORE_CASE
+        )
+
         private val OUTGOING_INDICATORS = listOf(
             "compra",
             "aprovada",
@@ -309,6 +352,11 @@ class NotificationParser {
             "aproximacao"
         )
 
+        private val ENGLISH_OUTGOING_REGEX = Regex(
+            """\b(?:you\s+paid|you\s+sent|transfer\s+sent|spent|paid|purchase|approved|charged|payment|sent|transaction|debit|card|bought|withdrawal)\b""",
+            RegexOption.IGNORE_CASE
+        )
+
         private val GENERIC_WALLET_TITLES = setOf(
             "google wallet",
             "carteira",
@@ -317,7 +365,8 @@ class NotificationParser {
             "samsung wallet",
             "samsung pay",
             "carteira samsung",
-            "pagamento"
+            "pagamento",
+            "wallet"
         )
 
         private val GENERIC_BANK_TITLES = setOf(
@@ -353,6 +402,16 @@ class NotificationParser {
             "sicredi",
             "sicoob",
             "banrisul",
+            "wise",
+            "revolut",
+            "paypal",
+            "n26",
+            "monzo",
+            "chase",
+            "bank of america",
+            "bofa",
+            "citi",
+            "citibank",
             "compra aprovada",
             "compra no credito",
             "compra no debito",
@@ -361,7 +420,12 @@ class NotificationParser {
             "transferencia enviada",
             "pagamento efetuado",
             "boleto pago",
-            "notificacao"
+            "notificacao",
+            "card purchase",
+            "payment sent",
+            "purchase alert",
+            "transaction alert",
+            "spending alert"
         )
     }
 }

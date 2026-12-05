@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,10 +54,15 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.R
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.SupportedCurrency
+import com.meraki.financas.domain.util.BillingCycleCalculator
 import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiPillButton
+import com.meraki.financas.ui.components.NotificationPermissionDisclosureDialog
 import com.meraki.financas.ui.transactions.SplitTransactionSheet
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
@@ -65,15 +71,11 @@ import com.meraki.financas.ui.theme.MerakiBorder
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
 import org.koin.androidx.compose.koinViewModel
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
-
-private val PENDING_SHORT_MONTHS = listOf(
-    "jan", "fev", "mar", "abr", "mai", "jun",
-    "jul", "ago", "set", "out", "nov", "dez"
-)
 
 @Composable
 fun PendingScreen(
@@ -83,9 +85,11 @@ fun PendingScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activeLocale = remember(context) { AppLanguageManager.resolveActiveLocale(context) }
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     var lastSnackbarStyle by remember { mutableStateOf<PendingEvent.ShowSnackbar?>(null) }
+    var showNotificationDisclosure by remember { mutableStateOf(false) }
 
     fun refreshAccessStatus() {
         val granted = NotificationManagerCompat
@@ -103,9 +107,13 @@ fun PendingScreen(
             when (event) {
                 is PendingEvent.ShowSnackbar -> {
                     lastSnackbarStyle = event
-                    val actionLabel = if (event.undoTransactionId != null) "Desfazer" else null
+                    val actionLabel = if (event.undoTransactionId != null) {
+                        context.getString(R.string.common_undo)
+                    } else {
+                        null
+                    }
                     val result = snackbarHostState.showSnackbar(
-                        message = event.message,
+                        message = event.message.asString(context),
                         actionLabel = actionLabel,
                         duration = SnackbarDuration.Short
                     )
@@ -146,11 +154,7 @@ fun PendingScreen(
                 if (!uiState.isNotificationAccessGranted) {
                     item {
                         NotificationAccessBanner(
-                            onEnableClick = {
-                                val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(intent)
-                            }
+                            onEnableClick = { showNotificationDisclosure = true }
                         )
                     }
                 }
@@ -164,7 +168,8 @@ fun PendingScreen(
                         PendingTransactionCard(
                             item = item,
                             hideValues = uiState.hideValues,
-                            formattedDate = formatPendingDateTime(item.transaction.timestamp),
+                            currency = uiState.currency,
+                            formattedDate = formatPendingDateTime(item.transaction.timestamp, activeLocale),
                             onCategorize = { viewModel.openCategorizeSheet(item.transaction.id) },
                             onDismiss = { viewModel.dismissPending(item.transaction.id) }
                         )
@@ -213,6 +218,7 @@ fun PendingScreen(
             initialCategoryId = item.transaction.categoryId,
             initialSubcategoryId = item.transaction.subcategoryId,
             hideValues = uiState.hideValues,
+            currency = uiState.currency,
             onConfirmSplit = { parts ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.splitPendingTransaction(item = item, parts = parts)
@@ -223,6 +229,7 @@ fun PendingScreen(
         CategorizePendingSheet(
             item = item,
             hideValues = uiState.hideValues,
+            currency = uiState.currency,
             categoriesWithSubcategories = uiState.categoriesWithSubcategories,
             onConfirm = { categoryId, subcategoryId, saveAsRule, keyword, applyToExisting, installmentCount, installmentMode ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -241,6 +248,18 @@ fun PendingScreen(
             onDismiss = viewModel::closeCategorizeSheet
         )
     }
+
+    if (showNotificationDisclosure) {
+        NotificationPermissionDisclosureDialog(
+            onConfirmContinue = {
+                showNotificationDisclosure = false
+                val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            },
+            onDismiss = { showNotificationDisclosure = false }
+        )
+    }
 }
 
 @Composable
@@ -249,15 +268,15 @@ private fun PendingHeader(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "Pendentes",
+            text = stringResource(R.string.pending_title),
             style = MaterialTheme.typography.headlineMedium,
             color = MerakiTextPrimary
         )
         Text(
             text = when (pendingCount) {
-                0 -> "Nenhum gasto aguardando"
-                1 -> "1 gasto aguardando revisão"
-                else -> "$pendingCount gastos aguardando revisão"
+                0 -> stringResource(R.string.pending_count_zero)
+                1 -> stringResource(R.string.pending_count_one)
+                else -> stringResource(R.string.pending_count_many, pendingCount)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MerakiTextSecondary
@@ -296,12 +315,12 @@ private fun NotificationAccessBanner(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Leitura de notificações desativada",
+                        text = stringResource(R.string.pending_listener_off_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = MerakiAlertWarning
                     )
                     Text(
-                        text = "Ative o acesso para capturar gastos automaticamente.",
+                        text = stringResource(R.string.pending_listener_off_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MerakiTextSecondary
                     )
@@ -312,7 +331,7 @@ private fun NotificationAccessBanner(
 
             TextButton(onClick = onEnableClick) {
                 Text(
-                    text = "Ativar acesso",
+                    text = stringResource(R.string.pending_listener_off_cta),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MerakiAcidLime
                 )
@@ -344,13 +363,13 @@ private fun EmptyPendingCard() {
             }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Tudo categorizado!",
+                text = stringResource(R.string.pending_empty_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MerakiTextPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Novos gastos dos bancos monitorados que o Meraki Finance ainda não conhece aparecerão aqui.",
+                text = stringResource(R.string.pending_empty_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MerakiTextSecondary
             )
@@ -362,6 +381,7 @@ private fun EmptyPendingCard() {
 private fun PendingTransactionCard(
     item: PendingTransactionItem,
     hideValues: Boolean,
+    currency: SupportedCurrency,
     formattedDate: String,
     onCategorize: () -> Unit,
     onDismiss: () -> Unit
@@ -395,7 +415,7 @@ private fun PendingTransactionCard(
                         color = MerakiAcidLime.copy(alpha = 0.14f)
                     ) {
                         Text(
-                            text = "Parcelado ${item.detectedInstallments}x",
+                            text = stringResource(R.string.pending_installment_badge, item.detectedInstallments),
                             style = MaterialTheme.typography.labelSmall,
                             color = MerakiAcidLime,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -430,6 +450,7 @@ private fun PendingTransactionCard(
             MaskedAmountText(
                 amountCents = item.transaction.amountCents,
                 hideValues = hideValues,
+                currency = currency,
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary,
                 contentAlignment = Alignment.CenterEnd
@@ -454,13 +475,13 @@ private fun PendingTransactionCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MerakiPillButton(
-                text = "Categorizar",
+                text = stringResource(R.string.pending_categorize_cta),
                 onClick = onCategorize,
                 variant = MerakiButtonVariant.Primary,
                 modifier = Modifier.weight(1f)
             )
             MerakiPillButton(
-                text = "Descartar",
+                text = stringResource(R.string.pending_dismiss_cta),
                 onClick = onDismiss,
                 variant = MerakiButtonVariant.Secondary,
                 modifier = Modifier.weight(1f)
@@ -469,15 +490,30 @@ private fun PendingTransactionCard(
     }
 }
 
-private fun formatPendingDateTime(epochMillis: Long): String {
+private fun formatPendingDateTime(epochMillis: Long, locale: Locale): String {
     val dateTime = Instant.ofEpochMilli(epochMillis)
         .atZone(ZoneId.systemDefault())
-    val monthLabel = PENDING_SHORT_MONTHS[dateTime.monthValue - 1]
-    return "%02d %s · %02d:%02d".format(
-        Locale.US,
-        dateTime.dayOfMonth,
-        monthLabel,
-        dateTime.hour,
-        dateTime.minute
+    val isPt = AppLanguage.isPortuguese(locale)
+    val monthLabel = BillingCycleCalculator.formatShortMonth(
+        monthNumber = dateTime.monthValue,
+        locale = locale,
+        capitalized = !isPt
     )
+    return if (isPt) {
+        "%02d %s · %02d:%02d".format(
+            Locale.US,
+            dateTime.dayOfMonth,
+            monthLabel,
+            dateTime.hour,
+            dateTime.minute
+        )
+    } else {
+        "%s %02d · %02d:%02d".format(
+            Locale.US,
+            monthLabel,
+            dateTime.dayOfMonth,
+            dateTime.hour,
+            dateTime.minute
+        )
+    }
 }

@@ -2,6 +2,7 @@ package com.meraki.financas.ui.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.R
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.TransactionRepository
@@ -18,6 +19,7 @@ import com.meraki.financas.domain.usecase.UpdateTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.TextNormalizer
 import com.meraki.financas.service.MerakiNotificationHelper
+import com.meraki.financas.ui.util.UiText
 import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private data class TransactionsSheetState(
     val editingTransactionId: Long? = null,
@@ -43,7 +46,8 @@ class TransactionsViewModel(
     private val keywordRuleRepository: KeywordRuleRepository,
     private val notificationParser: NotificationParser,
     private val notificationHelper: MerakiNotificationHelper,
-    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater(),
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) : ViewModel() {
 
     private val filterFlow = MutableStateFlow(TransactionSearchFilter())
@@ -71,6 +75,7 @@ class TransactionsViewModel(
             filter = filter,
             result = result,
             hideValues = settings.hideValues,
+            currency = settings.currency,
             keywordNormalizedSet = rules.map { it.keyword }.toSet(),
             selectedForEdit = editItem,
             selectedForSplit = splitItem
@@ -153,13 +158,22 @@ class TransactionsViewModel(
                 sheetState.value = TransactionsSheetState()
                 if (alertEvent != null) {
                     notificationHelper.notifyBudgetAlert(alertEvent)
-                    val percent = CurrencyFormatter.formatPercentage(alertEvent.usagePercent)
+                    val percent = CurrencyFormatter.formatPercentage(
+                        percentage = alertEvent.usagePercent,
+                        locale = localeProvider()
+                    )
                     val message = when (alertEvent.alertLevel) {
-                        BudgetAlertLevel.EXCEEDED_100 ->
-                            "Lançamento atualizado · Teto atingido em ${alertEvent.categoryName} ($percent)!"
-                        BudgetAlertLevel.WARNING_80 ->
-                            "Lançamento atualizado · ${alertEvent.categoryName} em $percent."
-                        else -> "Lançamento atualizado."
+                        BudgetAlertLevel.EXCEEDED_100 -> UiText.StringResource(
+                            R.string.dashboard_msg_tx_updated_exceeded,
+                            alertEvent.categoryName,
+                            percent
+                        )
+                        BudgetAlertLevel.WARNING_80 -> UiText.StringResource(
+                            R.string.dashboard_msg_tx_updated_warning,
+                            alertEvent.categoryName,
+                            percent
+                        )
+                        else -> UiText.StringResource(R.string.dashboard_msg_tx_updated)
                     }
                     _events.send(
                         TransactionsEvent.ShowSnackbar(
@@ -169,12 +183,13 @@ class TransactionsViewModel(
                         )
                     )
                 } else {
-                    _events.send(TransactionsEvent.ShowSnackbar("Lançamento atualizado."))
+                    _events.send(TransactionsEvent.ShowSnackbar(UiText.StringResource(R.string.dashboard_msg_tx_updated)))
                 }
             }.onFailure { error ->
                 _events.send(
                     TransactionsEvent.ShowSnackbar(
-                        message = error.message ?: "Não foi possível atualizar o lançamento.",
+                        message = error.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                            ?: UiText.StringResource(R.string.dashboard_msg_error_update_tx),
                         isCritical = true
                     )
                 )
@@ -201,14 +216,16 @@ class TransactionsViewModel(
                 } ?: result.alertEvents.firstOrNull {
                     it.alertLevel == BudgetAlertLevel.WARNING_80
                 }
-                val alertPart = when (firstAlert?.alertLevel) {
-                    BudgetAlertLevel.EXCEEDED_100 -> " · Teto atingido em ${firstAlert.categoryName}!"
-                    BudgetAlertLevel.WARNING_80 -> " · ${firstAlert.categoryName} >= 80%."
+                val alertPart: Any = when (firstAlert?.alertLevel) {
+                    BudgetAlertLevel.EXCEEDED_100 ->
+                        UiText.StringResource(R.string.alert_suffix_exceeded, firstAlert.categoryName)
+                    BudgetAlertLevel.WARNING_80 ->
+                        UiText.StringResource(R.string.alert_suffix_warning, firstAlert.categoryName)
                     else -> ""
                 }
                 _events.send(
                     TransactionsEvent.ShowSnackbar(
-                        message = "Gasto dividido em ${result.partsCount} partes$alertPart",
+                        message = UiText.StringResource(R.string.dashboard_msg_split_saved, result.partsCount, alertPart),
                         isWarning = firstAlert?.alertLevel == BudgetAlertLevel.WARNING_80,
                         isCritical = firstAlert?.alertLevel == BudgetAlertLevel.EXCEEDED_100
                     )
@@ -216,7 +233,8 @@ class TransactionsViewModel(
             }.onFailure { error ->
                 _events.send(
                     TransactionsEvent.ShowSnackbar(
-                        message = error.message ?: "Não foi possível dividir o lançamento.",
+                        message = error.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                            ?: UiText.StringResource(R.string.dashboard_msg_error_split_tx),
                         isCritical = true
                     )
                 )
@@ -237,12 +255,14 @@ class TransactionsViewModel(
             )
             if (saved != null) {
                 _events.send(
-                    TransactionsEvent.ShowSnackbar("Regra \"${saved.keyword}\" criada com sucesso.")
+                    TransactionsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.transactions_msg_rule_created, saved.keyword)
+                    )
                 )
             } else {
                 _events.send(
                     TransactionsEvent.ShowSnackbar(
-                        message = "Não foi possível criar a regra automática.",
+                        message = UiText.StringResource(R.string.transactions_msg_error_create_rule),
                         isCritical = true
                     )
                 )
@@ -255,7 +275,7 @@ class TransactionsViewModel(
             transactionRepository.deleteById(transactionId)
             widgetUpdater.requestUpdateAll()
             sheetState.value = TransactionsSheetState()
-            _events.send(TransactionsEvent.ShowSnackbar("Lançamento excluído."))
+            _events.send(TransactionsEvent.ShowSnackbar(UiText.StringResource(R.string.dashboard_msg_tx_deleted)))
         }
     }
 
@@ -267,7 +287,7 @@ class TransactionsViewModel(
             )
             widgetUpdater.requestUpdateAll()
             sheetState.value = TransactionsSheetState()
-            _events.send(TransactionsEvent.ShowSnackbar("Parcela e próximas removidas."))
+            _events.send(TransactionsEvent.ShowSnackbar(UiText.StringResource(R.string.dashboard_msg_installments_deleted)))
         }
     }
 }

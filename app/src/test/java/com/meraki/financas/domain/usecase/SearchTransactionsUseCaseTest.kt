@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 
 class SearchTransactionsUseCaseTest {
 
@@ -94,7 +95,8 @@ class SearchTransactionsUseCaseTest {
                 period = TransactionPeriodFilter.CURRENT_CYCLE
             ),
             today = today,
-            zoneId = ZoneOffset.UTC
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.forLanguageTag("pt-BR")
         )
 
         assertEquals(2, cycleResult.totalCount)
@@ -102,6 +104,20 @@ class SearchTransactionsUseCaseTest {
         assertEquals(2, cycleResult.dateGroups.size)
         assertEquals("Hoje · 05 dez", cycleResult.dateGroups[0].headerLabel)
         assertEquals("Ontem · 04 dez", cycleResult.dateGroups[1].headerLabel)
+
+        val enCycleResult = SearchTransactionsUseCase.filterAndGroup(
+            transactions = sampleTransactions,
+            categoriesWithSubcategories = categories,
+            billingCycleStartDay = 1,
+            filter = TransactionSearchFilter(
+                period = TransactionPeriodFilter.CURRENT_CYCLE
+            ),
+            today = today,
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.ENGLISH
+        )
+        assertEquals("Today · Dec 05", enCycleResult.dateGroups[0].headerLabel)
+        assertEquals("Yesterday · Dec 04", enCycleResult.dateGroups[1].headerLabel)
 
         val notificationOnly = SearchTransactionsUseCase.filterAndGroup(
             transactions = sampleTransactions,

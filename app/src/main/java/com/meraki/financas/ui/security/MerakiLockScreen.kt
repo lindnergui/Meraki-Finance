@@ -25,9 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.ui.components.MerakiBackground
 import com.meraki.financas.ui.components.MerakiMonogramLogo
 import com.meraki.financas.ui.components.MerakiPillButton
@@ -58,7 +60,7 @@ fun MerakiLockScreen(
     fun triggerAuthentication() {
         val hostActivity = activity
         if (hostActivity == null) {
-            feedbackMessage = "Não foi possível iniciar a verificação de segurança."
+            feedbackMessage = context.getString(R.string.lock_error_launch)
             return
         }
         feedbackMessage = null
@@ -69,7 +71,7 @@ fun MerakiLockScreen(
                 feedbackMessage = error
             },
             onCancelled = {
-                feedbackMessage = "Autenticação cancelada. Toque em Desbloquear para tentar novamente."
+                feedbackMessage = context.getString(R.string.lock_error_cancelled)
             }
         )
     }
@@ -111,7 +113,11 @@ fun MerakiLockScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = if (firstName != null) "Olá, $firstName" else "Meraki Finance",
+                    text = if (firstName != null) {
+                        stringResource(R.string.lock_greeting, firstName)
+                    } else {
+                        stringResource(R.string.app_name)
+                    },
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     color = MerakiTextPrimary,
                     textAlign = TextAlign.Center
@@ -120,7 +126,7 @@ fun MerakiLockScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Seus dados financeiros estão protegidos",
+                    text = stringResource(R.string.lock_subtitle_protected),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MerakiTextSecondary,
                     textAlign = TextAlign.Center
@@ -140,7 +146,7 @@ fun MerakiLockScreen(
                 Spacer(modifier = Modifier.height(32.dp))
 
                 MerakiPillButton(
-                    text = "Desbloquear",
+                    text = stringResource(R.string.lock_unlock_cta),
                     leadingIcon = Icons.Rounded.LockOpen,
                     onClick = ::triggerAuthentication,
                     modifier = Modifier.fillMaxWidth()

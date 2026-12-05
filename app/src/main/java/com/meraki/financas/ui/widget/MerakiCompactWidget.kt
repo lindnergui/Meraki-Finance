@@ -32,8 +32,10 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.meraki.financas.MainActivity
+import com.meraki.financas.R
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.service.MerakiNotificationHelper
+import com.meraki.financas.ui.util.AppLanguageManager
 
 internal object MerakiWidgetColors {
     val Background = Color(0xFF0B0C0B)
@@ -79,13 +81,14 @@ internal object MerakiWidgetActions {
 class MerakiCompactWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val localizedContext = AppLanguageManager.localizedContext(context)
         val provider = WidgetDataProvider.resolveOrNull()
         val state = runCatching { provider?.loadSnapshot() }.getOrNull()
             ?: MerakiWidgetState(isConfigured = false)
 
         provideContent {
             MerakiCompactWidgetContent(
-                context = context,
+                context = localizedContext,
                 state = state
             )
         }
@@ -115,7 +118,7 @@ private fun MerakiCompactWidgetContent(
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Text(
-                    text = "meraki",
+                    text = context.getString(R.string.widget_brand_compact),
                     style = TextStyle(
                         color = ColorProvider(MerakiWidgetColors.AcidLime),
                         fontSize = 13.sp,
@@ -124,7 +127,7 @@ private fun MerakiCompactWidgetContent(
                 )
                 Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
-                    text = "Configure seu orçamento inicial no app.",
+                    text = context.getString(R.string.widget_setup_prompt_compact),
                     style = TextStyle(
                         color = ColorProvider(MerakiWidgetColors.TextSecondary),
                         fontSize = 12.sp
@@ -159,7 +162,7 @@ private fun MerakiCompactWidgetContent(
                 ) {
                     Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
-                            text = "meraki",
+                            text = context.getString(R.string.widget_brand_compact),
                             style = TextStyle(
                                 color = ColorProvider(MerakiWidgetColors.AcidLime),
                                 fontSize = 12.sp,
@@ -201,7 +204,7 @@ private fun MerakiCompactWidgetContent(
                 Spacer(modifier = GlanceModifier.height(8.dp))
 
                 Text(
-                    text = CurrencyFormatter.formatOrMask(state.remainingCents, state.hideValues),
+                    text = CurrencyFormatter.formatOrMask(state.remainingCents, state.hideValues, state.currency),
                     style = TextStyle(
                         color = ColorProvider(balanceColor),
                         fontSize = 21.sp,
@@ -233,9 +236,9 @@ private fun MerakiCompactWidgetContent(
                     ) {
                         Text(
                             text = if (state.pendingCount == 1) {
-                                "1 pendente"
+                                context.getString(R.string.widget_pending_short_one)
                             } else {
-                                "${state.pendingCount} pendentes"
+                                context.getString(R.string.widget_pending_short_many, state.pendingCount)
                             },
                             style = TextStyle(
                                 color = ColorProvider(MerakiWidgetColors.AcidLime),

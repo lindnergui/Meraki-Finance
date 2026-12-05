@@ -32,8 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiPillButton
 import com.meraki.financas.ui.onboarding.OnboardingUiState
@@ -52,10 +55,11 @@ fun SimulateNotificationDialog(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
     var selectedPackage by remember { mutableStateOf("com.nu.production") }
-    var customTitle by remember { mutableStateOf("Compra aprovada") }
+    var customTitle by remember { mutableStateOf(context.getString(R.string.simulator_default_title)) }
     var customText by remember {
-        mutableStateOf("Compra de R$ 34,90 APROVADA em FARMACIA SAO PAULO para o cartão com final 4321.")
+        mutableStateOf(context.getString(R.string.simulator_default_body))
     }
 
     ModalBottomSheet(
@@ -73,12 +77,12 @@ fun SimulateNotificationDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Simulador de Notificações",
+                text = stringResource(R.string.simulator_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
             Text(
-                text = "Toque em um preset abaixo ou envie uma mensagem personalizada pelo motor real.",
+                text = stringResource(R.string.simulator_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MerakiTextSecondary
             )
@@ -94,7 +98,7 @@ fun SimulateNotificationDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = preset.label,
+                            text = stringResource(preset.labelRes),
                             style = MaterialTheme.typography.titleSmall,
                             color = MerakiTextPrimary
                         )
@@ -123,7 +127,7 @@ fun SimulateNotificationDialog(
             HorizontalDivider(color = MerakiBorder, modifier = Modifier.padding(vertical = 4.dp))
 
             Text(
-                text = "Simulação personalizada",
+                text = stringResource(R.string.simulator_custom_section_title),
                 style = MaterialTheme.typography.titleSmall,
                 color = MerakiTextPrimary
             )
@@ -154,7 +158,7 @@ fun SimulateNotificationDialog(
                 onValueChange = { customTitle = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Título da notificação") },
+                label = { Text(stringResource(R.string.simulator_custom_title_label)) },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MerakiSurfaceElevated,
@@ -175,7 +179,7 @@ fun SimulateNotificationDialog(
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
                 maxLines = 3,
-                label = { Text("Texto da notificação") },
+                label = { Text(stringResource(R.string.simulator_custom_body_label)) },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MerakiSurfaceElevated,
@@ -191,7 +195,7 @@ fun SimulateNotificationDialog(
             )
 
             MerakiPillButton(
-                text = "Simular notificação",
+                text = stringResource(R.string.simulator_custom_submit),
                 enabled = customText.isNotBlank(),
                 onClick = { onSimulate(selectedPackage, customTitle, customText) },
                 modifier = Modifier.fillMaxWidth()

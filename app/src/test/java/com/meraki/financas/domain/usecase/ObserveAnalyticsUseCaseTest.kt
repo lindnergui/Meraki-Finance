@@ -22,6 +22,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.Locale
 
 class ObserveAnalyticsUseCaseTest {
 
@@ -53,19 +54,23 @@ class ObserveAnalyticsUseCaseTest {
         CategoryWithSubcategories(category = categories[3], subcategories = emptyList())
     )
 
-    private fun createUseCase(): ObserveAnalyticsUseCase {
+    private fun createUseCase(
+        locale: Locale = Locale.forLanguageTag("pt-BR")
+    ): ObserveAnalyticsUseCase {
         val observeMonthlyBudgetUseCase = ObserveMonthlyBudgetUseCase(
             budgetRepository = budgetRepository,
             transactionRepository = transactionRepository,
             dateProvider = { LocalDate.of(2026, 12, 15) },
-            zoneIdProvider = { ZoneOffset.UTC }
+            zoneIdProvider = { ZoneOffset.UTC },
+            localeProvider = { locale }
         )
         return ObserveAnalyticsUseCase(
             observeMonthlyBudgetUseCase = observeMonthlyBudgetUseCase,
             budgetRepository = budgetRepository,
             transactionRepository = transactionRepository,
             dateProvider = { LocalDate.of(2026, 12, 15) },
-            zoneIdProvider = { ZoneOffset.UTC }
+            zoneIdProvider = { ZoneOffset.UTC },
+            localeProvider = { locale }
         )
     }
 
@@ -143,6 +148,26 @@ class ObserveAnalyticsUseCaseTest {
         assertTrue(analytics.topMerchants.isEmpty())
         assertTrue(analytics.futureInstallments.isEmpty())
         assertEquals(0.0, analytics.monthlyOverview.overallUsagePercent, 0.0001)
+    }
+
+    @Test
+    fun `analytics formats short month labels and cycle label in English when locale is EN`() = runTest {
+        every { budgetRepository.settingsFlow } returns flowOf(BudgetSettings(billingCycleStartDay = 1))
+        every { budgetRepository.observeTotalActiveIncomeCents() } returns flowOf(0L)
+        every { budgetRepository.observeCategories() } returns flowOf(categories)
+        every { budgetRepository.observeCategoriesWithSubcategories() } returns flowOf(categoriesWithSubs)
+        every { transactionRepository.observePendingCount() } returns flowOf(0)
+        every { transactionRepository.observeConfirmedInPeriod(any(), any()) } returns flowOf(emptyList())
+        every { transactionRepository.observeConfirmedInstallmentsInRange(any(), any()) } returns flowOf(emptyList())
+
+        val useCase = createUseCase(locale = Locale.ENGLISH)
+        val analytics = useCase.invoke(LocalDate.of(2026, 12, 15)).first()
+
+        assertEquals(
+            listOf("Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+            analytics.monthlyHistory.map { it.shortLabel }
+        )
+        assertEquals("December 2026", analytics.monthlyOverview.period.label)
     }
 
     @Test

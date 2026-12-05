@@ -332,4 +332,148 @@ class NotificationParserTest {
         )
         assertNull(declined)
     }
+
+    @Test
+    fun `parse bancos internacionais multi-moeda em USD, EUR e GBP`() {
+        val ts = 1_797_000_000_000L
+
+        val wiseUsd = parser.parse(
+            RawNotificationInput(
+                packageName = "com.transferwise.android",
+                title = "Wise",
+                text = "You spent $18.50 at STARBUCKS COFFEE using card ending in 4421",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(wiseUsd)
+        assertEquals(1_850L, wiseUsd!!.amountCents)
+        assertEquals("STARBUCKS COFFEE", wiseUsd.merchantName)
+        assertEquals("starbucks coffee", wiseUsd.suggestedKeyword)
+
+        val revolutEurComma = parser.parse(
+            RawNotificationInput(
+                packageName = "com.revolut.revolut",
+                title = "Revolut",
+                text = "You paid €42,90 at LIDL SUPERMARKET",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(revolutEurComma)
+        assertEquals(4_290L, revolutEurComma!!.amountCents)
+        assertEquals("LIDL SUPERMARKET", revolutEurComma.merchantName)
+
+        val revolutEurSuffixAndDot = parser.parse(
+            RawNotificationInput(
+                packageName = "com.revolut.revolut",
+                title = "Revolut",
+                text = "Spent 19.99 EUR with UBER TRIP",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(revolutEurSuffixAndDot)
+        assertEquals(1_999L, revolutEurSuffixAndDot!!.amountCents)
+        assertEquals("UBER TRIP", revolutEurSuffixAndDot.merchantName)
+
+        val paypalTo = parser.parse(
+            RawNotificationInput(
+                packageName = "com.paypal.android.p2pmobile",
+                title = "PayPal",
+                text = "You sent USD 1,250.00 to ALEX MARTIN",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(paypalTo)
+        assertEquals(125_000L, paypalTo!!.amountCents)
+        assertEquals("ALEX MARTIN", paypalTo.merchantName)
+
+        val monzoGbp = parser.parse(
+            RawNotificationInput(
+                packageName = "co.uk.getmondo",
+                title = "Monzo",
+                text = "Paid £12.40 at PRET A MANGER on your card ending in 1234",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(monzoGbp)
+        assertEquals(1_240L, monzoGbp!!.amountCents)
+        assertEquals("PRET A MANGER", monzoGbp.merchantName)
+
+        val chaseAmazon = parser.parse(
+            RawNotificationInput(
+                packageName = "com.chase.sig.android",
+                title = "Chase",
+                text = "Card purchase of $1,250.00 on AMAZON using your card ending in 9876",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(chaseAmazon)
+        assertEquals(125_000L, chaseAmazon!!.amountCents)
+        assertEquals("AMAZON", chaseAmazon.merchantName)
+
+        val n26EurDot = parser.parse(
+            RawNotificationInput(
+                packageName = "de.number26.android",
+                title = "N26",
+                text = "Payment approved: €19.99 at SPOTIFY",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(n26EurDot)
+        assertEquals(1_999L, n26EurDot!!.amountCents)
+        assertEquals("SPOTIFY", n26EurDot.merchantName)
+    }
+
+    @Test
+    fun `rejeita ruidos e entradas em ingles sem falsos positivos em palavras compostas`() {
+        val ts = 1_797_000_000_000L
+        val englishNoise = listOf(
+            "You received $250.00 from JOHN DOE",
+            "Direct deposit of $3,000.00 received",
+            "Refund of £18.50 from AMAZON",
+            "Payment of €12.00 was refunded to your card",
+            "Card purchase of $45.00 was declined at TARGET",
+            "Payment of $20.00 failed",
+            "Order cancelled: €39.90",
+            "Your verification code for $100.00 payment is 884422",
+            "OTP 123456 to approve £50.00 payment",
+            "Your credit statement is ready: $420.00",
+            "Credit limit increased to $10,000.00",
+            "Special cashback offer: earn $25.00 today",
+            "You paid $0.00 at TEST"
+        )
+
+        englishNoise.forEach { sample ->
+            val parsed = parser.parse(
+                RawNotificationInput(
+                    packageName = "com.transferwise.android",
+                    title = "Wise",
+                    text = sample,
+                    bigText = null,
+                    timestamp = ts
+                )
+            )
+            assertNull("Should ignore EN noise: $sample", parsed)
+        }
+
+        // Palavra "coffee" contem "offe" (nao "offer") e "hotspot" contem "otp" (nao \botp\b)
+        val coffeeHotspot = parser.parse(
+            RawNotificationInput(
+                packageName = "com.transferwise.android",
+                title = "Wise",
+                text = "You spent $4.50 at HOTSPOT COFFEE",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(coffeeHotspot)
+        assertEquals(450L, coffeeHotspot!!.amountCents)
+        assertEquals("HOTSPOT COFFEE", coffeeHotspot.merchantName)
+    }
 }

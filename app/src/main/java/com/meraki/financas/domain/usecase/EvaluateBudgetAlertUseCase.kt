@@ -7,6 +7,7 @@ import com.meraki.financas.domain.model.BudgetAlertEvent
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.util.BillingCycleCalculator
+import com.meraki.financas.domain.util.CurrentDateProvider
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -19,11 +20,12 @@ class EvaluateBudgetAlertUseCase(
     private val transactionRepository: TransactionRepository,
     private val keywordRuleRepository: KeywordRuleRepository,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val currentDateProvider: CurrentDateProvider? = null
 ) {
     suspend operator fun invoke(
         categoryId: Long,
-        referenceDate: LocalDate = dateProvider()
+        referenceDate: LocalDate = currentDateProvider?.today() ?: dateProvider()
     ): BudgetAlertEvent? {
         val settings = budgetRepository.getSettingsSnapshot()
         if (!settings.alertsEnabled) return null
@@ -35,7 +37,9 @@ class EvaluateBudgetAlertUseCase(
         val period = BillingCycleCalculator.calculate(
             referenceDate = referenceDate,
             billingCycleStartDay = settings.billingCycleStartDay,
-            zoneId = zoneIdProvider()
+            zoneId = zoneIdProvider(),
+            mode = settings.billingCycleMode,
+            businessDay = settings.billingCycleBusinessDay
         )
         val spentCents = transactionRepository.getConfirmedSpentForCategoryInPeriod(
             categoryId = categoryId,
@@ -87,7 +91,8 @@ class EvaluateBudgetAlertUseCase(
             alertLevel = alertLevel,
             spentCents = spentCents,
             allocatedCents = allocatedCents,
-            usagePercent = usagePercent
+            usagePercent = usagePercent,
+            currency = settings.currency
         )
     }
 }

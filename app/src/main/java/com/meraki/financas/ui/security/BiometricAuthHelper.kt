@@ -6,6 +6,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.meraki.financas.R
 
 /**
  * Integração com o BiometricPrompt do sistema (biometria forte/fraca + credencial do dispositivo).
@@ -24,8 +25,8 @@ object BiometricAuthHelper {
 
     fun authenticate(
         activity: FragmentActivity,
-        title: String = "Desbloquear Meraki",
-        subtitle: String = "Confirme sua identidade para acessar suas finanças",
+        title: String = activity.getString(R.string.lock_prompt_title),
+        subtitle: String = activity.getString(R.string.lock_prompt_subtitle),
         onSuccess: () -> Unit,
         onError: (String) -> Unit = {},
         onCancelled: () -> Unit = {}
@@ -46,7 +47,7 @@ object BiometricAuthHelper {
                     if (isUserCancel) {
                         onCancelled()
                     } else {
-                        onError(errString.toString().ifBlank { "Não foi possível autenticar." })
+                        onError(errString.toString().ifBlank { activity.getString(R.string.lock_error_generic) })
                     }
                 }
             }
@@ -61,7 +62,7 @@ object BiometricAuthHelper {
         runCatching {
             prompt.authenticate(promptInfo)
         }.onFailure { error ->
-            onError(error.message ?: "Autenticação indisponível neste dispositivo.")
+            onError(error.message ?: activity.getString(R.string.lock_error_unavailable))
         }
     }
 }

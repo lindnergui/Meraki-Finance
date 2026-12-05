@@ -6,10 +6,12 @@ import com.meraki.financas.data.local.dao.KeywordRuleDao
 import com.meraki.financas.data.local.entity.CategoryEntity
 import com.meraki.financas.data.local.entity.KeywordRuleEntity
 import com.meraki.financas.data.local.entity.SubcategoryEntity
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.util.TextNormalizer
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 
 /**
  * Popula o banco local de forma idempotente com a estrutura padrão do orçamento Meraki
@@ -18,7 +20,8 @@ import kotlinx.coroutines.sync.withLock
 class DatabaseSeeder(
     private val database: AppDatabase,
     private val categoryDao: CategoryDao,
-    private val keywordRuleDao: KeywordRuleDao
+    private val keywordRuleDao: KeywordRuleDao,
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     private val seedMutex = Mutex()
 
@@ -29,66 +32,102 @@ class DatabaseSeeder(
             database.withTransaction {
                 if (categoryDao.count() > 0) return@withTransaction
 
+                val isPt = AppLanguage.isPortuguese(localeProvider())
+
+                val transportKey = if (isPt) "Transporte" else "Transit"
+                val subscriptionsKey = if (isPt) "Assinaturas" else "Subscriptions"
+                val leisureKey = if (isPt) "Restaurantes / Lazer" else "Dining & Leisure"
+
                 val fixedId = insertCategoryWithSubcategories(
-                    name = "Custos Fixos",
+                    name = if (isPt) "Custos Fixos" else "Fixed Costs",
                     percentage = 9,
                     type = CategoryType.EXPENSE,
                     iconKey = "home",
                     displayOrder = 0,
-                    subcategories = listOf(
-                        "Aluguel",
-                        "Educação",
-                        "Impostos",
-                        "Mantimentos Básicos",
-                        "Planos de Saúde",
-                        "Roupas Normais",
-                        "Seguro de Vida",
-                        "Transporte",
-                        "Outros"
-                    )
+                    subcategories = if (isPt) {
+                        listOf(
+                            "Aluguel",
+                            "Educação",
+                            "Impostos",
+                            "Mantimentos Básicos",
+                            "Planos de Saúde",
+                            "Roupas Normais",
+                            "Seguro de Vida",
+                            "Transporte",
+                            "Outros"
+                        )
+                    } else {
+                        listOf(
+                            "Rent",
+                            "Education",
+                            "Taxes",
+                            "Essential Groceries",
+                            "Health Insurance",
+                            "Everyday Clothing",
+                            "Life Insurance",
+                            "Transit",
+                            "Other"
+                        )
+                    }
                 )
 
                 val comfortId = insertCategoryWithSubcategories(
-                    name = "Conforto",
+                    name = if (isPt) "Conforto" else "Comfort",
                     percentage = 9,
                     type = CategoryType.EXPENSE,
                     iconKey = "weekend",
                     displayOrder = 1,
-                    subcategories = listOf(
-                        "Diarista",
-                        "Assinaturas",
-                        "Mantimentos Supérfluos",
-                        "Restaurantes / Lazer",
-                        "Viagens",
-                        "Compras",
-                        "Outros"
-                    )
+                    subcategories = if (isPt) {
+                        listOf(
+                            "Diarista",
+                            "Assinaturas",
+                            "Mantimentos Supérfluos",
+                            "Restaurantes / Lazer",
+                            "Viagens",
+                            "Compras",
+                            "Outros"
+                        )
+                    } else {
+                        listOf(
+                            "Cleaning Help",
+                            "Subscriptions",
+                            "Discretionary Groceries",
+                            "Dining & Leisure",
+                            "Travel",
+                            "Shopping",
+                            "Other"
+                        )
+                    }
                 )
 
                 insertCategoryWithSubcategories(
-                    name = "Metas",
+                    name = if (isPt) "Metas" else "Goals",
                     percentage = 32,
                     type = CategoryType.GOAL,
                     iconKey = "flag",
                     displayOrder = 2,
-                    subcategories = listOf("Investimentos para Metas de Vida")
+                    subcategories = listOf(
+                        if (isPt) "Investimentos para Metas de Vida" else "Investments for Life Goals"
+                    )
                 )
 
                 insertCategoryWithSubcategories(
-                    name = "Liberdade Financeira",
+                    name = if (isPt) "Liberdade Financeira" else "Financial Freedom",
                     percentage = 50,
                     type = CategoryType.GOAL,
                     iconKey = "trending_up",
                     displayOrder = 3,
-                    subcategories = listOf("Investimentos na Liberdade Financeira")
+                    subcategories = listOf(
+                        if (isPt) "Investimentos na Liberdade Financeira" else "Financial Freedom Investments"
+                    )
                 )
 
                 seedInitialKeywords(
                     fixedCategoryId = fixedId.categoryId,
-                    transportSubcategoryId = fixedId.subcategoryIdsByName["Transporte"],
+                    transportSubcategoryId = fixedId.subcategoryIdsByName[transportKey],
                     comfortCategoryId = comfortId.categoryId,
-                    subscriptionsSubcategoryId = comfortId.subcategoryIdsByName["Assinaturas"],
-                    leisureSubcategoryId = comfortId.subcategoryIdsByName["Restaurantes / Lazer"]
+                    subscriptionsSubcategoryId = comfortId.subcategoryIdsByName[subscriptionsKey],
+                    leisureSubcategoryId = comfortId.subcategoryIdsByName[leisureKey]
                 )
             }
         }

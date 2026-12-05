@@ -30,7 +30,8 @@ data class MonthlyBudgetOverview(
         elapsedRatio = 0f,
         elapsedPercent = 0
     ),
-    val suggestedDailyExpenseCents: Long? = null
+    val suggestedDailyExpenseCents: Long? = null,
+    val currency: SupportedCurrency = SupportedCurrency.BRL
 )
 
 data class BudgetAlertEvent(
@@ -40,5 +41,6 @@ data class BudgetAlertEvent(
     val alertLevel: BudgetAlertLevel,
     val spentCents: Long,
     val allocatedCents: Long,
-    val usagePercent: Double
+    val usagePercent: Double,
+    val currency: SupportedCurrency = SupportedCurrency.BRL
 )

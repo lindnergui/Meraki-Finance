@@ -2,8 +2,10 @@ package com.meraki.financas.ui.settings
 
 import android.content.ContentResolver
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.R
 import com.meraki.financas.data.backup.BackupCrypto
 import com.meraki.financas.data.backup.BackupManager
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
@@ -15,15 +17,20 @@ import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.RecurringExpenseRepository
 import com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.BudgetAlertLevel
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.parser.RawNotificationInput
 import com.meraki.financas.domain.usecase.BuildMonthlyPdfReportDataUseCase
 import com.meraki.financas.domain.usecase.GenerateDueRecurringExpensesUseCase
 import com.meraki.financas.domain.usecase.NotificationProcessResult
 import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.CurrentDateProvider
 import com.meraki.financas.service.MerakiNotificationHelper
 import com.meraki.financas.ui.onboarding.IncomeDraft
+import com.meraki.financas.ui.util.UiText
 import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -39,13 +46,20 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
 
+private class LocalizedUiException(val uiText: UiText) : Exception()
+
+private fun Throwable.toUiText(@StringRes fallbackResId: Int): UiText =
+    (this as? LocalizedUiException)?.uiText
+        ?: message?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+        ?: UiText.StringResource(fallbackResId)
+
 private data class SettingsLocalState(
     val isNotificationAccessGranted: Boolean = false,
     val isPostNotificationsGranted: Boolean = true,
     val activeSheet: SettingsSheet? = null,
     val pendingRestoreJson: String? = null,
     val pendingEncryptedRestoreRaw: String? = null,
-    val encryptedRestoreError: String? = null,
+    val encryptedRestoreError: UiText? = null,
     val isBusyBackup: Boolean = false
 )
 
@@ -67,7 +81,9 @@ class SettingsViewModel(
     private val notificationHelper: MerakiNotificationHelper,
     private val buildMonthlyPdfReportDataUseCase: BuildMonthlyPdfReportDataUseCase,
     private val monthlyPdfReportGenerator: MonthlyPdfReportGenerator,
-    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
+    private val currentDateProvider: CurrentDateProvider = CurrentDateProvider(),
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater(),
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(SettingsLocalState())
@@ -94,17 +110,19 @@ class SettingsViewModel(
         baseDataFlow,
         recurringExpenseRepository.observeAll(),
         diagnosticsBuffer.events,
-        localState
-    ) { base, recurringExpenses, diagnosticEvents, local ->
+        localState,
+        currentDateProvider.currentDate
+    ) { base, recurringExpenses, diagnosticEvents, local, today ->
         val categoryMap = base.categoriesWithSubs.associateBy { it.category.id }
         val subcategoryMap = base.categoriesWithSubs
             .flatMap { it.subcategories }
             .associateBy { it.id }
 
+        val fallbackCategory = if (AppLanguage.isPortuguese(localeProvider())) "Categoria" else "Category"
         val ruleItems = base.rules.map { rule ->
             KeywordRuleItem(
                 rule = rule,
-                categoryName = categoryMap[rule.categoryId]?.category?.name ?: "Categoria",
+                categoryName = categoryMap[rule.categoryId]?.category?.name ?: fallbackCategory,
                 subcategoryName = rule.subcategoryId?.let { subcategoryMap[it]?.name }
             )
         }
@@ -119,6 +137,7 @@ class SettingsViewModel(
             totalIncomeCents = activeIncomeTotal,
             categoriesWithSubcategories = base.categoriesWithSubs,
             settings = base.settings,
+            currentDate = today,
             keywordRules = ruleItems,
             recurringExpenses = recurringExpenses,
             diagnosticEvents = diagnosticEvents,
@@ -155,12 +174,16 @@ class SettingsViewModel(
     }
 
     fun showError(message: String) {
+        showError(UiText.DynamicString(message))
+    }
+
+    fun showError(message: UiText) {
         viewModelScope.launch {
             _events.send(SettingsEvent.ShowSnackbar(message = message, isError = true))
         }
     }
 
-    fun showInfo(message: String) {
+    fun showInfo(message: UiText) {
         viewModelScope.launch {
             _events.send(SettingsEvent.ShowSnackbar(message = message, isError = false))
         }
@@ -171,7 +194,11 @@ class SettingsViewModel(
             budgetRepository.setUserName(userName)
             budgetRepository.setUserAvatarBadge(avatarBadge)
             closeSheet()
-            _events.send(SettingsEvent.ShowSnackbar("Perfil atualizado."))
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.settings_msg_profile_updated)
+                )
+            )
         }
     }
 
@@ -187,7 +214,13 @@ class SettingsViewModel(
             budgetRepository.setBiometricLockEnabled(enabled)
             _events.send(
                 SettingsEvent.ShowSnackbar(
-                    if (enabled) "Bloqueio por biometria/PIN ativado." else "Bloqueio desativado."
+                    UiText.StringResource(
+                        if (enabled) {
+                            R.string.settings_msg_lock_enabled
+                        } else {
+                            R.string.settings_msg_lock_disabled
+                        }
+                    )
                 )
             )
         }
@@ -205,36 +238,71 @@ class SettingsViewModel(
         }
     }
 
-    fun saveIncomeAndCycle(drafts: List<IncomeDraft>, cycleStartDay: Int) {
+    fun setCurrency(currency: SupportedCurrency) {
+        viewModelScope.launch {
+            budgetRepository.setCurrency(currency)
+            widgetUpdater.requestUpdateAll()
+            closeSheet()
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    UiText.StringResource(
+                        R.string.settings_msg_currency_changed,
+                        currency.localizedLabel(localeProvider())
+                    )
+                )
+            )
+        }
+    }
+
+    fun saveIncomeAndCycle(
+        drafts: List<IncomeDraft>,
+        cycleMode: BillingCycleMode,
+        cycleStartDay: Int,
+        cycleBusinessDay: Int
+    ) {
         val validDrafts = drafts.filter { it.amountCents > 0L }
         if (validDrafts.isEmpty()) {
             viewModelScope.launch {
-                _events.send(SettingsEvent.ShowSnackbar("Informe ao menos uma renda maior que zero.", isError = true))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_income_required),
+                        isError = true
+                    )
+                )
             }
             return
         }
 
         viewModelScope.launch {
+            val fallbackPrefix = if (AppLanguage.isPortuguese(localeProvider())) "Fonte" else "Source"
             runCatching {
                 val existing = budgetRepository.observeAllIncomeSources().first()
                 existing.forEach { budgetRepository.deleteIncomeSource(it.id) }
                 validDrafts.forEachIndexed { index, draft ->
-                    val name = draft.name.trim().ifEmpty { "Fonte ${index + 1}" }
+                    val name = draft.name.trim().ifEmpty { "$fallbackPrefix ${index + 1}" }
                     budgetRepository.addIncomeSource(
                         name = name,
                         amountCents = draft.amountCents,
                         isActive = true
                     )
                 }
-                budgetRepository.setBillingCycleStartDay(cycleStartDay.coerceIn(1, 28))
+                budgetRepository.setBillingCycleConfig(
+                    mode = cycleMode,
+                    startDay = cycleStartDay,
+                    businessDay = cycleBusinessDay
+                )
             }.onSuccess {
                 widgetUpdater.requestUpdateAll()
                 closeSheet()
-                _events.send(SettingsEvent.ShowSnackbar("Renda e ciclo atualizados."))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_income_updated)
+                    )
+                )
             }.onFailure { error ->
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        error.message ?: "Erro ao atualizar renda.",
+                        error.toUiText(R.string.settings_msg_income_error),
                         isError = true
                     )
                 )
@@ -248,12 +316,16 @@ class SettingsViewModel(
                 .onSuccess {
                     widgetUpdater.requestUpdateAll()
                     closeSheet()
-                    _events.send(SettingsEvent.ShowSnackbar("Porcentagens atualizadas."))
+                    _events.send(
+                        SettingsEvent.ShowSnackbar(
+                            UiText.StringResource(R.string.settings_msg_budget_updated)
+                        )
+                    )
                 }
                 .onFailure { error ->
                     _events.send(
                         SettingsEvent.ShowSnackbar(
-                            error.message ?: "As categorias precisam somar 100%.",
+                            error.toUiText(R.string.settings_msg_budget_sum_error),
                             isError = true
                         )
                     )
@@ -277,12 +349,19 @@ class SettingsViewModel(
         viewModelScope.launch {
             budgetRepository.addCustomMonitoredPackage(packageName)
                 .onSuccess {
-                    _events.send(SettingsEvent.ShowSnackbar("Pacote ${packageName.trim()} adicionado à whitelist."))
+                    _events.send(
+                        SettingsEvent.ShowSnackbar(
+                            UiText.StringResource(
+                                R.string.settings_msg_package_added,
+                                packageName.trim()
+                            )
+                        )
+                    )
                 }
                 .onFailure { error ->
                     _events.send(
                         SettingsEvent.ShowSnackbar(
-                            message = error.message ?: "Não foi possível adicionar o pacote.",
+                            message = error.toUiText(R.string.settings_msg_package_add_error),
                             isError = true
                         )
                     )
@@ -293,7 +372,11 @@ class SettingsViewModel(
     fun removeCustomMonitoredPackage(packageName: String) {
         viewModelScope.launch {
             budgetRepository.removeCustomMonitoredPackage(packageName)
-            _events.send(SettingsEvent.ShowSnackbar("Pacote removido da whitelist."))
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.settings_msg_package_removed)
+                )
+            )
         }
     }
 
@@ -337,12 +420,23 @@ class SettingsViewModel(
                 if (generatedCount > 0) {
                     widgetUpdater.requestUpdateAll()
                 }
-                val extra = if (generatedCount > 0) " ($generatedCount lançada no ciclo atual)" else ""
-                _events.send(SettingsEvent.ShowSnackbar("Despesa fixa salva$extra."))
+                val extra: Any = if (generatedCount > 0) {
+                    UiText.StringResource(
+                        R.string.settings_msg_recurring_generated_suffix,
+                        generatedCount
+                    )
+                } else {
+                    ""
+                }
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_recurring_saved, extra)
+                    )
+                )
             }.onFailure { error ->
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        message = error.message ?: "Não foi possível salvar a despesa fixa.",
+                        message = error.toUiText(R.string.settings_msg_recurring_error),
                         isError = true
                     )
                 )
@@ -362,7 +456,11 @@ class SettingsViewModel(
     fun deleteRecurringExpense(expenseId: Long) {
         viewModelScope.launch {
             recurringExpenseRepository.deleteById(expenseId)
-            _events.send(SettingsEvent.ShowSnackbar("Despesa fixa removida."))
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.settings_msg_recurring_removed)
+                )
+            )
         }
     }
 
@@ -373,9 +471,9 @@ class SettingsViewModel(
                 widgetUpdater.requestUpdateAll()
             }
             val msg = if (count == 0) {
-                "Todas as despesas fixas devidas já estão lançadas neste ciclo."
+                UiText.StringResource(R.string.settings_msg_recurring_none_due)
             } else {
-                "$count despesa(s) fixa(s) gerada(s) neste ciclo."
+                UiText.StringResource(R.string.settings_msg_recurring_generated_count, count)
             }
             _events.send(SettingsEvent.ShowSnackbar(msg))
         }
@@ -390,11 +488,16 @@ class SettingsViewModel(
     fun clearDiagnostics() {
         viewModelScope.launch {
             diagnosticsBuffer.clear()
-            _events.send(SettingsEvent.ShowSnackbar("Diagnóstico limpo."))
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.settings_msg_diagnostics_cleared)
+                )
+            )
         }
     }
 
-    fun buildDiagnosticsReport(): String = diagnosticsBuffer.buildAnonymizedReport()
+    fun buildDiagnosticsReport(): String =
+        diagnosticsBuffer.buildAnonymizedReport(locale = localeProvider())
 
     fun setAlertsEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -420,9 +523,18 @@ class SettingsViewModel(
                 subcategoryId = subcategoryId
             )
             if (saved != null) {
-                _events.send(SettingsEvent.ShowSnackbar("Regra \"${saved.keyword}\" salva."))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_rule_saved, saved.keyword)
+                    )
+                )
             } else {
-                _events.send(SettingsEvent.ShowSnackbar("Informe uma palavra-chave válida.", isError = true))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_rule_invalid),
+                        isError = true
+                    )
+                )
             }
         }
     }
@@ -430,7 +542,11 @@ class SettingsViewModel(
     fun deleteKeywordRule(ruleId: Long) {
         viewModelScope.launch {
             keywordRuleRepository.deleteRule(ruleId)
-            _events.send(SettingsEvent.ShowSnackbar("Regra removida."))
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.settings_msg_rule_removed)
+                )
+            )
         }
     }
 
@@ -449,31 +565,47 @@ class SettingsViewModel(
                 timestamp = System.currentTimeMillis()
             )
             val hideValues = uiState.value.settings.hideValues
+            val currency = uiState.value.settings.currency
             when (val result = processIncomingNotificationUseCase(input)) {
                 is NotificationProcessResult.AutoCategorized -> {
                     result.alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
                     widgetUpdater.requestUpdateAll()
-                    val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues)
-                    val alertText = when (result.alertEvent?.alertLevel) {
+                    val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues, currency)
+                    val alertText: Any = when (result.alertEvent?.alertLevel) {
                         BudgetAlertLevel.EXCEEDED_100 ->
-                            " (Teto atingido em ${result.alertEvent.categoryName}!)"
+                            UiText.StringResource(
+                                R.string.settings_msg_sim_alert_exceeded,
+                                result.alertEvent.categoryName
+                            )
                         BudgetAlertLevel.WARNING_80 ->
-                            " (Atenção: ${result.alertEvent.categoryName} >= 80%)"
+                            UiText.StringResource(
+                                R.string.settings_msg_sim_alert_warning,
+                                result.alertEvent.categoryName
+                            )
                         else -> ""
                     }
                     _events.send(
                         SettingsEvent.ShowSnackbar(
-                            message = "Categorizado automaticamente: ${result.merchantName} ($amountText)$alertText"
+                            message = UiText.StringResource(
+                                R.string.settings_msg_sim_confirmed,
+                                result.merchantName,
+                                amountText,
+                                alertText
+                            )
                         )
                     )
                 }
 
                 is NotificationProcessResult.QueuedAsPending -> {
                     widgetUpdater.requestUpdateAll()
-                    val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues)
+                    val amountText = CurrencyFormatter.formatOrMask(result.amountCents, hideValues, currency)
                     _events.send(
                         SettingsEvent.ShowSnackbar(
-                            message = "Enviado para Pendentes: ${result.merchantName} ($amountText)"
+                            message = UiText.StringResource(
+                                R.string.settings_msg_sim_pending,
+                                result.merchantName,
+                                amountText
+                            )
                         )
                     )
                 }
@@ -481,7 +613,10 @@ class SettingsViewModel(
                 is NotificationProcessResult.Ignored -> {
                     _events.send(
                         SettingsEvent.ShowSnackbar(
-                            message = "Ignorado: ${formatIgnoreReason(result.reason)}",
+                            message = UiText.StringResource(
+                                R.string.settings_msg_sim_result,
+                                formatIgnoreReason(result.reason)
+                            ),
                             isError = true
                         )
                     )
@@ -490,13 +625,13 @@ class SettingsViewModel(
         }
     }
 
-    private fun formatIgnoreReason(reason: String): String = when (reason) {
+    private fun formatIgnoreReason(reason: String): Any = when (reason) {
         ProcessIncomingNotificationUseCase.REASON_PACKAGE_NOT_MONITORED ->
-            "App fora da whitelist"
+            UiText.StringResource(R.string.settings_msg_sim_unmonitored)
         ProcessIncomingNotificationUseCase.REASON_NOT_A_TRANSACTION ->
-            "Notificação ignorada (entrada/ruído ou sem valor)"
+            UiText.StringResource(R.string.settings_msg_sim_noise)
         ProcessIncomingNotificationUseCase.REASON_DUPLICATE ->
-            "Duplicata detectada na janela de 2 minutos"
+            UiText.StringResource(R.string.settings_msg_sim_duplicate)
         else -> reason
     }
 
@@ -524,18 +659,24 @@ class SettingsViewModel(
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(encryptedContent.toByteArray(Charsets.UTF_8))
-                    } ?: error("Não foi possível abrir o arquivo de destino.")
+                    } ?: throw LocalizedUiException(
+                        UiText.StringResource(R.string.settings_msg_file_open_error)
+                    )
                 }
             }.onSuccess {
                 password.fill('\u0000')
                 localState.value = localState.value.copy(isBusyBackup = false)
-                _events.send(SettingsEvent.ShowSnackbar("Backup criptografado exportado com sucesso."))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_encrypted_backup_exported)
+                    )
+                )
             }.onFailure { error ->
                 password.fill('\u0000')
                 localState.value = localState.value.copy(isBusyBackup = false)
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        error.message ?: "Erro ao exportar backup criptografado.",
+                        error.toUiText(R.string.settings_msg_encrypted_backup_error),
                         isError = true
                     )
                 )
@@ -553,16 +694,22 @@ class SettingsViewModel(
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(jsonContent.toByteArray(Charsets.UTF_8))
-                    } ?: error("Não foi possível abrir o arquivo de destino.")
+                    } ?: throw LocalizedUiException(
+                        UiText.StringResource(R.string.settings_msg_file_open_error)
+                    )
                 }
             }.onSuccess {
                 localState.value = localState.value.copy(isBusyBackup = false)
-                _events.send(SettingsEvent.ShowSnackbar("Backup JSON exportado com sucesso."))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_json_backup_exported)
+                    )
+                )
             }.onFailure { error ->
                 localState.value = localState.value.copy(isBusyBackup = false)
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        error.message ?: "Erro ao exportar backup JSON.",
+                        error.toUiText(R.string.settings_msg_json_backup_error),
                         isError = true
                     )
                 )
@@ -577,7 +724,9 @@ class SettingsViewModel(
                 val content = withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri)?.use { stream ->
                         stream.bufferedReader(Charsets.UTF_8).readText()
-                    } ?: error("Não foi possível ler o arquivo selecionado.")
+                    } ?: throw LocalizedUiException(
+                        UiText.StringResource(R.string.settings_msg_file_read_error)
+                    )
                 }
                 if (!BackupCrypto.isEncryptedBackup(content)) {
                     BackupManager.decodeAndValidateSnapshot(content).getOrThrow()
@@ -604,7 +753,7 @@ class SettingsViewModel(
                 localState.value = localState.value.copy(isBusyBackup = false)
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        error.message ?: "Arquivo de backup inválido.",
+                        error.toUiText(R.string.settings_msg_invalid_backup_file),
                         isError = true
                     )
                 )
@@ -640,13 +789,17 @@ class SettingsViewModel(
                 widgetUpdater.requestUpdateAll()
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        "Backup restaurado: ${summary.categoriesCount} categorias e ${summary.transactionsCount} lançamentos."
+                        UiText.StringResource(
+                            R.string.settings_msg_backup_restored,
+                            summary.categoriesCount,
+                            summary.transactionsCount
+                        )
                     )
                 )
             }.onFailure { error ->
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        error.message ?: "Falha ao restaurar backup.",
+                        error.toUiText(R.string.settings_msg_backup_restore_failed),
                         isError = true
                     )
                 )
@@ -677,13 +830,17 @@ class SettingsViewModel(
                 )
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        "Backup restaurado: ${summary.categoriesCount} categorias e ${summary.transactionsCount} lançamentos."
+                        UiText.StringResource(
+                            R.string.settings_msg_backup_restored,
+                            summary.categoriesCount,
+                            summary.transactionsCount
+                        )
                     )
                 )
             }.onFailure { error ->
                 localState.value = localState.value.copy(
                     isBusyBackup = false,
-                    encryptedRestoreError = error.message ?: "Senha incorreta ou arquivo inválido."
+                    encryptedRestoreError = error.toUiText(R.string.settings_msg_wrong_password)
                 )
             }
         }
@@ -699,16 +856,22 @@ class SettingsViewModel(
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(csvContent.toByteArray(Charsets.UTF_8))
-                    } ?: error("Não foi possível abrir o arquivo CSV de destino.")
+                    } ?: throw LocalizedUiException(
+                        UiText.StringResource(R.string.settings_msg_file_open_error)
+                    )
                 }
             }.onSuccess {
                 localState.value = localState.value.copy(isBusyBackup = false)
-                _events.send(SettingsEvent.ShowSnackbar("Extrato CSV exportado com sucesso."))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_csv_exported)
+                    )
+                )
             }.onFailure { error ->
                 localState.value = localState.value.copy(isBusyBackup = false)
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        error.message ?: "Erro ao exportar extrato CSV.",
+                        error.toUiText(R.string.settings_msg_csv_error),
                         isError = true
                     )
                 )
@@ -726,16 +889,22 @@ class SettingsViewModel(
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { stream ->
                         monthlyPdfReportGenerator.generate(reportData, stream)
-                    } ?: error("Não foi possível abrir o arquivo PDF de destino.")
+                    } ?: throw LocalizedUiException(
+                        UiText.StringResource(R.string.settings_msg_file_open_error)
+                    )
                 }
             }.onSuccess {
                 localState.value = localState.value.copy(isBusyBackup = false)
-                _events.send(SettingsEvent.ShowSnackbar("Relatório PDF exportado com sucesso."))
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_msg_pdf_exported)
+                    )
+                )
             }.onFailure { error ->
                 localState.value = localState.value.copy(isBusyBackup = false)
                 _events.send(
                     SettingsEvent.ShowSnackbar(
-                        error.message ?: "Erro ao exportar relatório PDF.",
+                        error.toUiText(R.string.settings_msg_pdf_error),
                         isError = true
                     )
                 )
@@ -743,7 +912,7 @@ class SettingsViewModel(
         }
     }
 
-    fun suggestedBackupFileName(today: LocalDate = LocalDate.now()): String =
+    fun suggestedBackupFileName(today: LocalDate = currentDateProvider.today()): String =
         "meraki-finance-backup-%04d-%02d-%02d.json".format(
             Locale.US,
             today.year,
@@ -751,7 +920,7 @@ class SettingsViewModel(
             today.dayOfMonth
         )
 
-    fun suggestedEncryptedBackupFileName(today: LocalDate = LocalDate.now()): String =
+    fun suggestedEncryptedBackupFileName(today: LocalDate = currentDateProvider.today()): String =
         "meraki-finance-backup-%04d-%02d-%02d.enc.json".format(
             Locale.US,
             today.year,
@@ -759,17 +928,21 @@ class SettingsViewModel(
             today.dayOfMonth
         )
 
-    fun suggestedCsvFileName(today: LocalDate = LocalDate.now()): String =
-        "meraki-finance-extrato-%04d-%02d.csv".format(
+    fun suggestedCsvFileName(today: LocalDate = currentDateProvider.today()): String {
+        val token = if (AppLanguage.isPortuguese(localeProvider())) "extrato" else "statement"
+        return "meraki-finance-$token-%04d-%02d.csv".format(
             Locale.US,
             today.year,
             today.monthValue
         )
+    }
 
-    fun suggestedPdfFileName(today: LocalDate = LocalDate.now()): String =
-        "meraki-finance-relatorio-%04d-%02d.pdf".format(
+    fun suggestedPdfFileName(today: LocalDate = currentDateProvider.today()): String {
+        val token = if (AppLanguage.isPortuguese(localeProvider())) "relatorio" else "report"
+        return "meraki-finance-$token-%04d-%02d.pdf".format(
             Locale.US,
             today.year,
             today.monthValue
         )
+    }
 }

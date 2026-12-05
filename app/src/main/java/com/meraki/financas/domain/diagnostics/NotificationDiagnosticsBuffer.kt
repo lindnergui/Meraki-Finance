@@ -1,5 +1,6 @@
 package com.meraki.financas.domain.diagnostics
 
+import com.meraki.financas.domain.model.AppLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,11 +11,17 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-enum class DiagnosticStatus(val labelPtBr: String) {
-    PARSED_CONFIRMED("Categorizado automaticamente"),
-    PARSED_PENDING("Enviado para Pendentes"),
-    SKIPPED_DUPLICATE("Ignorado (duplicidade)"),
-    REJECTED_NOISE_OR_UNPARSED("Ignorado (ruído ou não reconhecido)")
+enum class DiagnosticStatus(
+    val labelPtBr: String,
+    val labelEn: String
+) {
+    PARSED_CONFIRMED("Categorizado automaticamente", "Auto-categorized"),
+    PARSED_PENDING("Enviado para Pendentes", "Sent to Pending"),
+    SKIPPED_DUPLICATE("Ignorado (duplicidade)", "Ignored (duplicate)"),
+    REJECTED_NOISE_OR_UNPARSED("Ignorado (ruído ou não reconhecido)", "Ignored (noise or unrecognized)");
+
+    fun label(locale: Locale = Locale.getDefault()): String =
+        if (AppLanguage.isPortuguese(locale)) labelPtBr else labelEn
 }
 
 data class NotificationDiagnosticEvent(
@@ -57,37 +64,59 @@ class NotificationDiagnosticsBuffer(
         }
     }
 
-    fun buildAnonymizedReport(zoneId: ZoneId = ZoneId.systemDefault()): String {
+    fun buildAnonymizedReport(
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.forLanguageTag("pt-BR")
+    ): String {
+        val isPt = AppLanguage.isPortuguese(locale)
         val current = _events.value
         if (current.isEmpty()) {
-            return "Meraki Finance — Diagnóstico local vazio (nenhum evento em memória)."
+            return if (isPt) {
+                "Meraki Finance — Diagnóstico local vazio (nenhum evento em memória)."
+            } else {
+                "Meraki Finance — Local diagnostics empty (no events in memory)."
+            }
         }
 
-        val formatter = DateTimeFormatter.ofPattern("dd/MM HH:mm:ss", Locale.US)
+        val formatter = DateTimeFormatter.ofPattern(
+            if (isPt) "dd/MM HH:mm:ss" else "MM/dd HH:mm:ss",
+            Locale.US
+        )
         return buildString {
-            appendLine("=== Meraki Finance — Diagnóstico Local de Notificações ===")
-            appendLine("Eventos em memória (máx. $maxEvents): ${current.size}")
+            if (isPt) {
+                appendLine("=== Meraki Finance — Diagnóstico Local de Notificações ===")
+                appendLine("Eventos em memória (máx. $maxEvents): ${current.size}")
+            } else {
+                appendLine("=== Meraki Finance — Local Notification Diagnostics ===")
+                appendLine("In-memory events (max $maxEvents): ${current.size}")
+            }
             appendLine()
             current.forEachIndexed { index, event ->
                 val timeText = Instant.ofEpochMilli(event.timestamp)
                     .atZone(zoneId)
                     .format(formatter)
                 appendLine("[#${index + 1}] $timeText · ${event.bankDisplayName} (${event.packageName})")
-                appendLine("Status: ${event.status.labelPtBr}")
+                appendLine("Status: ${event.status.label(locale)}")
                 if (event.parsedAmountCents != null || !event.parsedMerchant.isNullOrBlank()) {
                     val installSuffix = event.detectedInstallments?.let { " (${it}x)" }.orEmpty()
-                    appendLine(
-                        "Extraído: valor=${event.parsedAmountCents ?: "-"} centavos | estabelecimento=${event.parsedMerchant ?: "-"}$installSuffix"
-                    )
+                    if (isPt) {
+                        appendLine(
+                            "Extraído: valor=${event.parsedAmountCents ?: "-"} centavos | estabelecimento=${event.parsedMerchant ?: "-"}$installSuffix"
+                        )
+                    } else {
+                        appendLine(
+                            "Parsed: amount=${event.parsedAmountCents ?: "-"} cents | merchant=${event.parsedMerchant ?: "-"}$installSuffix"
+                        )
+                    }
                 }
                 if (!event.failureReason.isNullOrBlank()) {
-                    appendLine("Motivo: ${event.failureReason}")
+                    appendLine("${if (isPt) "Motivo" else "Reason"}: ${event.failureReason}")
                 }
                 if (event.titlePreview.isNotBlank()) {
-                    appendLine("Título: ${maskSensitiveDigits(event.titlePreview)}")
+                    appendLine("${if (isPt) "Título" else "Title"}: ${maskSensitiveDigits(event.titlePreview)}")
                 }
                 if (event.bodyPreview.isNotBlank()) {
-                    appendLine("Texto: ${maskSensitiveDigits(event.bodyPreview)}")
+                    appendLine("${if (isPt) "Texto" else "Body"}: ${maskSensitiveDigits(event.bodyPreview)}")
                 }
                 appendLine()
             }

@@ -42,9 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
@@ -65,6 +68,7 @@ import kotlin.math.roundToInt
 fun EditBudgetPercentagesSheet(
     categoriesWithSubcategories: List<CategoryWithSubcategories>,
     totalIncomeCents: Long,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     onSave: (Map<Long, Int>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -88,9 +92,9 @@ fun EditBudgetPercentagesSheet(
     val delta = 100 - total
     val statusColor = if (isExact) MerakiAcidLime else MerakiAlertCritical
     val statusLabel = when {
-        total == 100 -> "Total alocado: 100%"
-        delta > 0 -> "Total alocado: $total% (faltam $delta%)"
-        else -> "Total alocado: $total% (sobram ${abs(delta)}%)"
+        total == 100 -> stringResource(R.string.onboarding_allocation_exact)
+        delta > 0 -> stringResource(R.string.onboarding_allocation_missing, total, delta)
+        else -> stringResource(R.string.onboarding_allocation_excess, total, abs(delta))
     }
 
     ModalBottomSheet(
@@ -106,7 +110,7 @@ fun EditBudgetPercentagesSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Porcentagens das Categorias",
+                text = stringResource(R.string.settings_percentages_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
@@ -130,7 +134,7 @@ fun EditBudgetPercentagesSheet(
                         color = statusColor
                     )
                     Text(
-                        text = CurrencyFormatter.formatCents(totalIncomeCents),
+                        text = CurrencyFormatter.formatCents(totalIncomeCents, currency),
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiTextSecondary
                     )
@@ -184,7 +188,9 @@ fun EditBudgetPercentagesSheet(
                                         color = MerakiTextPrimary
                                     )
                                     Text(
-                                        text = if (isGoal) "Meta de aporte" else "Teto de gasto",
+                                        text = stringResource(
+                                            if (isGoal) R.string.common_goal_full_label else R.string.common_cap_full_label
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isGoal) MerakiAcidLime else MerakiTextSecondary
                                     )
@@ -198,7 +204,7 @@ fun EditBudgetPercentagesSheet(
                                     color = MerakiAcidLime
                                 )
                                 Text(
-                                    text = CurrencyFormatter.formatCents(allocated),
+                                    text = CurrencyFormatter.formatCents(allocated, currency),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MerakiTextSecondary
                                 )
@@ -214,7 +220,7 @@ fun EditBudgetPercentagesSheet(
                         ) {
                             PercentageAdjustButton(
                                 icon = Icons.Rounded.Remove,
-                                contentDescription = "Diminuir 1%",
+                                contentDescription = stringResource(R.string.onboarding_decrease_percent),
                                 enabled = pct > 0,
                                 onClick = {
                                     percentages = percentages + (category.id to (pct - 1).coerceAtLeast(0))
@@ -235,7 +241,7 @@ fun EditBudgetPercentagesSheet(
                             )
                             PercentageAdjustButton(
                                 icon = Icons.Rounded.Add,
-                                contentDescription = "Aumentar 1%",
+                                contentDescription = stringResource(R.string.onboarding_increase_percent),
                                 enabled = pct < 100,
                                 onClick = {
                                     percentages = percentages + (category.id to (pct + 1).coerceAtMost(100))
@@ -247,7 +253,7 @@ fun EditBudgetPercentagesSheet(
             }
 
             MerakiPillButton(
-                text = "Salvar divisão",
+                text = stringResource(R.string.edit_percentages_save_cta),
                 enabled = isExact,
                 onClick = { onSave(percentages) },
                 modifier = Modifier.fillMaxWidth()

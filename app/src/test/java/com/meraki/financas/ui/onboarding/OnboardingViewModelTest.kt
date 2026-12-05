@@ -4,7 +4,9 @@ import com.meraki.financas.data.local.DatabaseSeeder
 import com.meraki.financas.data.local.entity.CategoryEntity
 import com.meraki.financas.data.preferences.BudgetSettings
 import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
 import io.mockk.coEvery
 import io.mockk.coJustRun
 import io.mockk.coVerify
@@ -127,8 +129,41 @@ class OnboardingViewModelTest {
                 mapOf(1L to 9, 2L to 9, 3L to 32, 4L to 50)
             )
         }
-        coVerify(exactly = 1) { budgetRepository.setBillingCycleStartDay(10) }
+        coVerify(exactly = 1) { budgetRepository.setCurrency(SupportedCurrency.BRL) }
+        coVerify(exactly = 1) {
+            budgetRepository.setBillingCycleConfig(
+                mode = BillingCycleMode.FIXED_DAY,
+                startDay = 10,
+                businessDay = 5
+            )
+        }
         coVerify(exactly = 1) { budgetRepository.setOnboardingCompleted(true) }
+    }
+
+    @Test
+    fun `completeOnboarding persiste moeda USD e ciclo por 5o dia util quando selecionados`() = runTest {
+        val viewModel = OnboardingViewModel(budgetRepository, databaseSeeder)
+        advanceUntilIdle()
+
+        val firstId = viewModel.uiState.value.incomeDrafts.first().localId
+        viewModel.selectCurrency(SupportedCurrency.USD)
+        viewModel.updateIncomeAmount(firstId, 400_000L)
+        viewModel.updateBillingCycleMode(BillingCycleMode.NTH_BUSINESS_DAY)
+        viewModel.updateBillingCycleBusinessDay(5)
+
+        var finishedCalled = false
+        viewModel.completeOnboarding { finishedCalled = true }
+        advanceUntilIdle()
+
+        assertTrue(finishedCalled)
+        coVerify(exactly = 1) { budgetRepository.setCurrency(SupportedCurrency.USD) }
+        coVerify(exactly = 1) {
+            budgetRepository.setBillingCycleConfig(
+                mode = BillingCycleMode.NTH_BUSINESS_DAY,
+                startDay = 1,
+                businessDay = 5
+            )
+        }
     }
 
     @Test

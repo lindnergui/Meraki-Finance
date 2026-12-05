@@ -44,11 +44,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.R
 import com.meraki.financas.domain.model.FutureInstallmentMonth
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MaskedAmountText
@@ -62,6 +66,7 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -83,7 +88,7 @@ fun AnalyticsScreen(
                 is AnalyticsEvent.ShowSnackbar -> {
                     lastEvent = event
                     snackbarHostState.showSnackbar(
-                        message = event.message,
+                        message = event.message.asString(context),
                         duration = SnackbarDuration.Short
                     )
                 }
@@ -126,7 +131,8 @@ fun AnalyticsScreen(
         ) {
             item {
                 AnalyticsHeader(
-                    periodLabel = overview.monthlyOverview.period.labelPtBr,
+                    periodLabel = overview.monthlyOverview.period.label,
+                    periodRangeLabel = overview.monthlyOverview.period.rangeLabel,
                     canGoNextMonth = uiState.canGoNextMonth,
                     isExportingPdf = uiState.isExportingPdf,
                     onPreviousMonth = viewModel::previousMonth,
@@ -143,16 +149,21 @@ fun AnalyticsScreen(
         item {
             MerakiCard {
                 Text(
-                    text = "Meta vs. Realizado",
+                    text = stringResource(R.string.analytics_target_vs_actual_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MerakiTextPrimary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 val pace = overview.monthlyOverview.cyclePace
                 val paceSubtitle = if (pace.isCurrentCycle) {
-                    "Dia ${pace.daysElapsed}/${pace.totalDays} · ${pace.elapsedPercent}% do ciclo · marcador branco na barra"
+                    stringResource(
+                        R.string.analytics_pace_subtitle,
+                        pace.daysElapsed,
+                        pace.totalDays,
+                        pace.elapsedPercent
+                    )
                 } else {
-                    "Comparativo por categoria entre teto/meta e valor utilizado"
+                    stringResource(R.string.analytics_target_vs_actual_subtitle)
                 }
                 Text(
                     text = paceSubtitle,
@@ -163,7 +174,8 @@ fun AnalyticsScreen(
                 BudgetVsActualChart(
                     categories = overview.monthlyOverview.categories,
                     cyclePace = pace,
-                    hideValues = uiState.hideValues
+                    hideValues = uiState.hideValues,
+                    currency = uiState.currency
                 )
             }
         }
@@ -171,7 +183,7 @@ fun AnalyticsScreen(
         item {
             MerakiCard {
                 Text(
-                    text = "Distribuição do Mês",
+                    text = stringResource(R.string.analytics_donut_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MerakiTextPrimary
                 )
@@ -179,7 +191,8 @@ fun AnalyticsScreen(
                 CategoryDonutChart(
                     categories = overview.monthlyOverview.categories,
                     totalSpentCents = overview.monthlyOverview.totalSpentCents,
-                    hideValues = uiState.hideValues
+                    hideValues = uiState.hideValues,
+                    currency = uiState.currency
                 )
             }
         }
@@ -187,7 +200,7 @@ fun AnalyticsScreen(
         item {
             MerakiCard {
                 Text(
-                    text = "Evolução nos Últimos 6 Meses",
+                    text = stringResource(R.string.analytics_history_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MerakiTextPrimary
                 )
@@ -196,6 +209,7 @@ fun AnalyticsScreen(
                     history = overview.monthlyHistory,
                     selectedIndex = uiState.selectedHistoryIndex,
                     hideValues = uiState.hideValues,
+                    currency = uiState.currency,
                     onSelectIndex = viewModel::selectHistoryIndex
                 )
             }
@@ -204,7 +218,7 @@ fun AnalyticsScreen(
         item {
             MerakiCard {
                 Text(
-                    text = "Onde o dinheiro foi",
+                    text = stringResource(R.string.analytics_where_money_went),
                     style = MaterialTheme.typography.titleMedium,
                     color = MerakiTextPrimary
                 )
@@ -230,7 +244,8 @@ fun AnalyticsScreen(
                                         amountCents = item.spentCents,
                                         sharePercent = item.sharePercent,
                                         iconKey = item.categoryIconKey,
-                                        hideValues = uiState.hideValues
+                                        hideValues = uiState.hideValues,
+                                        currency = uiState.currency
                                     )
                                 }
                             }
@@ -245,11 +260,12 @@ fun AnalyticsScreen(
                                 overview.topMerchants.forEach { item ->
                                     RankedSpendRow(
                                         title = item.merchantName,
-                                        subtitle = "${item.transactionCount} lançamento(s)",
+                                        subtitle = stringResource(R.string.category_detail_tx_count, item.transactionCount),
                                         amountCents = item.spentCents,
                                         sharePercent = item.sharePercent,
                                         iconKey = null,
-                                        hideValues = uiState.hideValues
+                                        hideValues = uiState.hideValues,
+                                        currency = uiState.currency
                                     )
                                 }
                             }
@@ -262,7 +278,8 @@ fun AnalyticsScreen(
         item {
             FutureInstallmentsCard(
                 items = overview.futureInstallments,
-                hideValues = uiState.hideValues
+                hideValues = uiState.hideValues,
+                currency = uiState.currency
             )
         }
         }
@@ -290,7 +307,8 @@ fun AnalyticsScreen(
 @Composable
 private fun FutureInstallmentsCard(
     items: List<FutureInstallmentMonth>,
-    hideValues: Boolean
+    hideValues: Boolean,
+    currency: SupportedCurrency
 ) {
     MerakiCard {
         Row(
@@ -300,12 +318,12 @@ private fun FutureInstallmentsCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Parcelas Futuras",
+                    text = stringResource(R.string.analytics_future_installments_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MerakiTextPrimary
                 )
                 Text(
-                    text = "Compromissos já parcelados nos próximos 6 ciclos",
+                    text = stringResource(R.string.analytics_future_installments_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MerakiTextSecondary
                 )
@@ -315,6 +333,7 @@ private fun FutureInstallmentsCard(
                 MaskedAmountText(
                     amountCents = totalFutureCents,
                     hideValues = hideValues,
+                    currency = currency,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MerakiAcidLime,
                     contentAlignment = Alignment.CenterEnd
@@ -326,7 +345,7 @@ private fun FutureInstallmentsCard(
 
         if (items.isEmpty()) {
             Text(
-                text = "Nenhuma parcela futura prevista nos próximos 6 ciclos.",
+                text = stringResource(R.string.analytics_future_installments_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MerakiTextSecondary
             )
@@ -342,12 +361,12 @@ private fun FutureInstallmentsCard(
                         ) {
                             Column {
                                 Text(
-                                    text = month.period.labelPtBr,
+                                    text = month.period.label,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MerakiTextPrimary
                                 )
                                 Text(
-                                    text = "${month.installmentsCount} parcela(s)",
+                                    text = stringResource(R.string.analytics_installments_count, month.installmentsCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MerakiTextSecondary
                                 )
@@ -355,6 +374,7 @@ private fun FutureInstallmentsCard(
                             MaskedAmountText(
                                 amountCents = month.totalCents,
                                 hideValues = hideValues,
+                                currency = currency,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MerakiTextPrimary,
                                 contentAlignment = Alignment.CenterEnd
@@ -387,6 +407,7 @@ private fun FutureInstallmentsCard(
 @Composable
 private fun AnalyticsHeader(
     periodLabel: String,
+    periodRangeLabel: String,
     canGoNextMonth: Boolean,
     isExportingPdf: Boolean,
     onPreviousMonth: () -> Unit,
@@ -399,7 +420,7 @@ private fun AnalyticsHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Análises",
+            text = stringResource(R.string.analytics_title),
             style = MaterialTheme.typography.headlineMedium,
             color = MerakiTextPrimary
         )
@@ -420,7 +441,7 @@ private fun AnalyticsHeader(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PictureAsPdf,
-                        contentDescription = "Exportar relatório mensal em PDF",
+                        contentDescription = stringResource(R.string.analytics_export_pdf_desc),
                         tint = if (isExportingPdf) MerakiTextSecondary else MerakiAcidLime,
                         modifier = Modifier.size(18.dp)
                     )
@@ -442,17 +463,26 @@ private fun AnalyticsHeader(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "Mês anterior",
+                            contentDescription = stringResource(R.string.common_previous_month),
                             tint = MerakiTextPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    Text(
-                        text = periodLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MerakiTextPrimary,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(horizontal = 6.dp)
-                    )
+                    ) {
+                        Text(
+                            text = periodLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MerakiTextPrimary
+                        )
+                        Text(
+                            text = periodRangeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = MerakiTextSecondary
+                        )
+                    }
                     IconButton(
                         onClick = onNextMonth,
                         enabled = canGoNextMonth,
@@ -460,7 +490,7 @@ private fun AnalyticsHeader(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Próximo mês",
+                            contentDescription = stringResource(R.string.common_next_month),
                             tint = if (canGoNextMonth) MerakiTextPrimary else MerakiTextSecondary.copy(alpha = 0.35f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -485,13 +515,13 @@ private fun BreakdownTabToggle(
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         BreakdownTabButton(
-            label = "Subcategorias",
+            label = stringResource(R.string.analytics_tab_subcategories),
             isSelected = selectedTab == BreakdownTab.SUBCATEGORIES,
             onClick = { onSelectTab(BreakdownTab.SUBCATEGORIES) },
             modifier = Modifier.weight(1f)
         )
         BreakdownTabButton(
-            label = "Estabelecimentos",
+            label = stringResource(R.string.analytics_tab_merchants),
             isSelected = selectedTab == BreakdownTab.MERCHANTS,
             onClick = { onSelectTab(BreakdownTab.MERCHANTS) },
             modifier = Modifier.weight(1f)
@@ -534,7 +564,8 @@ private fun RankedSpendRow(
     amountCents: Long,
     sharePercent: Double,
     iconKey: String?,
-    hideValues: Boolean
+    hideValues: Boolean,
+    currency: SupportedCurrency
 ) {
     val fraction = (sharePercent.toFloat() / 100f).coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -572,8 +603,9 @@ private fun RankedSpendRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val activeLocale = AppLanguageManager.resolveActiveLocale(LocalContext.current)
                     Text(
-                        text = "$subtitle · ${CurrencyFormatter.formatPercentage(sharePercent)}",
+                        text = "$subtitle · ${CurrencyFormatter.formatPercentage(sharePercent, locale = activeLocale)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MerakiTextSecondary,
                         maxLines = 1,
@@ -587,6 +619,7 @@ private fun RankedSpendRow(
             MaskedAmountText(
                 amountCents = amountCents,
                 hideValues = hideValues,
+                currency = currency,
                 style = MaterialTheme.typography.titleSmall,
                 color = MerakiAcidLime,
                 contentAlignment = Alignment.CenterEnd
@@ -616,7 +649,7 @@ private fun RankedSpendRow(
 @Composable
 private fun EmptyBreakdownMessage() {
     Text(
-        text = "Nenhum lançamento confirmado neste ciclo ainda.",
+        text = stringResource(R.string.analytics_empty_cycle_transactions),
         style = MaterialTheme.typography.bodySmall,
         color = MerakiTextSecondary
     )

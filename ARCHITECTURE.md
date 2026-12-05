@@ -174,7 +174,28 @@ com.meraki.financas
 
 ---
 
-## 11. Regras para o Agente
+## 11. Ciclo de Salário Inteligente, Multi-Moeda e Parser Bilíngue (`v1.0.0 — Parte 1`)
+
+- **Suporte Multi-Moeda (`SupportedCurrency` & `CurrencyFormatter`):** Enum `BRL` (`R$`, `pt-BR`), `USD` (`$`, `en-US`), `EUR` (`€`, `de-DE`) e `GBP` (`£`, `en-GB`), com helper `fromCode()` e fallback seguro para `BRL`. Persistido via `BudgetPreferences.currencyCode` e `BackupPreferencesDto.currencyCode` (default `"BRL"`, retrocompatível com backups `v0.1.0`–`v0.5.0` e sem nova migração do Room `version = 3`). Todos os cálculos e formatações permanecem estritamente em centavos `Long` sem `Double` (inclusive máscaras `"R$ •••••"`, `"$ •••••"`, `"€ •••••"`, `"£ •••••"`), propagados por toda a UI, `CurrencyInputField`, `MaskedAmountText`, notificações, Glance Widgets, PDF mensal e cabeçalho dinâmico do CSV (`Valor (BRL)`, `Valor (USD)` etc.). Seleção disponível no Passo 1 do Onboarding e em `Ajustes → Orçamento & Renda → Moeda do orçamento`.
+- **Ciclo de Salário Inteligente (`BillingCycleMode` & `BillingCycleCalculator`):** Suporta `FIXED_DAY` (`1..28`), `NTH_BUSINESS_DAY` (`1..20`, segunda a sexta, com atalho `5º dia útil`) e `LAST_BUSINESS_DAY` (último dia útil seg–sex do mês), persistidos via DataStore e `BackupPreferencesDto`. `resolveCycleStartDate()` e `calculate()` determinam exatamente o ciclo vigente a partir da data real do aparelho; `BillingCyclePeriod` expõe `startDate`, `endDateInclusive` e `rangeLabelPtBr` (ex.: `05 dez – 04 jan`), `CyclePaceInfo` inclui `daysUntilNextCycle`, e `calculateForOffset()` evita pulos ou repetições ao navegar meses no modo de dias úteis.
+- **Reatividade na Virada do Dia (`CurrentDateProvider`):** Singleton Koin expondo `StateFlow<LocalDate>`, atualizado no `onResume()` da `MainActivity` (`refreshIfNeeded()`). Quando o dia muda no relógio do aparelho, os fluxos reativos de Dashboard, Análises, Extrato, Ritmo do Mês, geração de Despesas Recorrentes e Glance Widgets atualizam automaticamente sem reiniciar o aplicativo.
+- **Catálogo Internacional & Parser Bilíngue (`SupportedBankCatalog` & `NotificationParser`):** Expande o catálogo para 29 instituições adicionando o grupo `INTERNATIONAL` (**Wise**, **Revolut**, **PayPal**, **N26**, **Monzo**, **Chase**, **Bank of America** e **Citi**) mantendo todos os 21 bancos/carteiras brasileiros e zero `QUERY_ALL_PACKAGES`. O parser extrai valores multi-moeda (`R$`, `US$`, `$`, `USD`, `€`, `EUR`, `£`, `GBP`) tanto com vírgula quanto com ponto decimal em `Long` centavos exatos, aplica filtros de ruído e indicadores de saída bilíngues (PT + EN), extrai estabelecimentos por preposições em inglês (`at`, `to`, `with`, `on`) removendo sufixos de cartão (`using card`, `ending in`, `on your card`), e inclui presets **Wise USD** e **Revolut EUR** no Simulador.
+
+---
+
+## 12. Internacionalização Completa, Idioma In-App, Transparência e Pacote F-Droid (`v1.0.0 — Parte 2`)
+- **AppCompat Per-App Language (`v1.0.0` / `versionCode = 6`):**
+  * `androidx.appcompat:appcompat:1.7.0` com `MainActivity : AppCompatActivity()` e tema base `Theme.AppCompat.NoActionBar`.
+  * Manifesto configurado com `android:localeConfig="@xml/locales_config"` (`en`, `pt-BR`) e `AppLocalesMetadataHolderService` (`autoStoreLocales = true`), além de keep rule no ProGuard para build release R8.
+  * `AppLanguage` (`SYSTEM`, `PT_BR`, `EN`) + `AppLanguageManager` + `LanguagePickerDialog` acessíveis no Onboarding (pílula no topo da etapa inicial) e em `Ajustes → Perfil & Aparência` (`Idioma / Language`), atualizando também widgets Glance (`MerakiWidgetUpdater`) e strings dinâmicas de domínio/relatórios sem reiniciar ou alterar dados salvos.
+- **Internacionalização 100% (EN padrão + PT-BR):**
+  * Cobertura completa via `values/strings.xml` (padrão global em Inglês) e `values-pt-rBR/strings.xml` (Português do Brasil) com paridade estrita 1:1 verificada por teste automatizado (`StringResourcesParityTest`), cobrindo telas, modais, ViewModels (`UiText`), notificações locais, bloqueio biométrico e widgets Jetpack Glance.
+  * Utilitários de domínio (`GreetingFormatter`, `SupportedCurrency`, `BudgetTemplates`, `BillingCycleCalculator`, `NotificationDiagnosticsBuffer`, `MonthlyPdfReportGenerator`, `BackupManager.exportMonthlyCsv` com delimitador `,` para EN e `;` para PT-BR) parametrizados por `Locale` ativo via `AppLanguageManager.resolveActiveLocale`.
+- **Transparência, Privacidade e F-Droid Metadata:**
+  * Modal explícito `NotificationPermissionDisclosureDialog` exibido antes de abrir `Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS` (no Onboarding, aba Pendentes e Ajustes), explicando filtragem offline por whitelist e orientando sobre "Configurações restritas" em sideload no Android 13+.
+  * Documentação pública em `PRIVACY.md`, metadados Fastlane bilíngues (`fastlane/metadata/android/en-US/` e `pt-BR/` incluindo `changelogs/6.txt`) e garantia verificável de zero permissão `INTERNET`, zero `QUERY_ALL_PACKAGES` e `AppDatabase` preservado na `version = 3`.
+
+## 13. Regras para o Agente
 
 1. **Consultar a Arquitetura:** Sempre consultar este arquivo antes de criar novas dependências ou telas.
 2. **Modularidade:** Manter arquivos pequenos, coesos e com nomes claros.

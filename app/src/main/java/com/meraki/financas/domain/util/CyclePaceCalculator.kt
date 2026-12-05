@@ -13,7 +13,8 @@ data class CyclePaceInfo(
     val totalDays: Int,
     val daysRemaining: Int,
     val elapsedRatio: Float,
-    val elapsedPercent: Int
+    val elapsedPercent: Int,
+    val daysUntilNextCycle: Int = daysRemaining
 )
 
 enum class SpendingPaceStatus {
@@ -54,13 +55,17 @@ object CyclePaceCalculator {
                 totalDays = totalDays,
                 daysRemaining = 0,
                 elapsedRatio = 0f,
-                elapsedPercent = 0
+                elapsedPercent = 0,
+                daysUntilNextCycle = 0
             )
         }
 
         val daysElapsed = (ChronoUnit.DAYS.between(startDate, today).toInt() + 1)
             .coerceIn(1, totalDays)
         val daysRemaining = (totalDays - daysElapsed + 1).coerceAtLeast(1)
+        val daysUntilNextCycle = ChronoUnit.DAYS.between(today, endDateExclusive)
+            .toInt()
+            .coerceAtLeast(1)
         val elapsedRatio = (daysElapsed.toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
         val elapsedPercent = (elapsedRatio * 100f).roundToInt().coerceIn(0, 100)
 
@@ -70,7 +75,8 @@ object CyclePaceCalculator {
             totalDays = totalDays,
             daysRemaining = daysRemaining,
             elapsedRatio = elapsedRatio,
-            elapsedPercent = elapsedPercent
+            elapsedPercent = elapsedPercent,
+            daysUntilNextCycle = daysUntilNextCycle
         )
     }
 

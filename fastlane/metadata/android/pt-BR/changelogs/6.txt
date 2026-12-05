@@ -1,0 +1,6 @@
+Meraki Finance v1.0.0:
+• Internacionalização completa em Inglês (padrão global) e Português (Brasil), com seletor instantâneo de idioma dentro do app e suporte a idiomas por aplicativo do Android.
+• Ciclo de salário inteligente: reinício do orçamento por dia fixo (1–28), N-ésimo dia útil ou último dia útil.
+• Suporte multi-moeda (BRL, USD, EUR e GBP) nas telas, widgets, CSV e relatórios em PDF.
+• Parser bilíngue expandido com suporte a Wise e Revolut, além do ecossistema bancário brasileiro.
+• Modal transparente de privacidade antes do acesso às notificações (com dica para Android 13+) e pacote F-Droid 100% FOSS.

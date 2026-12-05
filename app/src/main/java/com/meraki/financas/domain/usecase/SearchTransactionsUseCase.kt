@@ -4,11 +4,15 @@ import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.util.BillingCycleCalculator
+import com.meraki.financas.domain.util.CurrentDateProvider
 import com.meraki.financas.domain.util.TextNormalizer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -72,39 +76,45 @@ class SearchTransactionsUseCase(
     private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val currentDateProvider: CurrentDateProvider? = null,
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     operator fun invoke(filterFlow: Flow<TransactionSearchFilter>): Flow<TransactionSearchResult> =
         combine(
             transactionRepository.observeAllConfirmed(),
             budgetRepository.observeCategoriesWithSubcategories(),
             budgetRepository.settingsFlow,
-            filterFlow
-        ) { confirmedTransactions, categoriesWithSubs, settings, filter ->
+            filterFlow,
+            currentDateProvider?.currentDate ?: flowOf(dateProvider())
+        ) { confirmedTransactions, categoriesWithSubs, settings, filter, today ->
             filterAndGroup(
                 transactions = confirmedTransactions,
                 categoriesWithSubcategories = categoriesWithSubs,
                 billingCycleStartDay = settings.billingCycleStartDay,
                 filter = filter,
-                today = dateProvider(),
-                zoneId = zoneIdProvider()
+                today = today,
+                zoneId = zoneIdProvider(),
+                billingCycleMode = settings.billingCycleMode,
+                billingCycleBusinessDay = settings.billingCycleBusinessDay,
+                locale = localeProvider()
             )
         }
 
     companion object {
-        private val SHORT_MONTHS_PT_BR = listOf(
-            "jan", "fev", "mar", "abr", "mai", "jun",
-            "jul", "ago", "set", "out", "nov", "dez"
-        )
-
         fun filterAndGroup(
             transactions: List<TransactionEntity>,
             categoriesWithSubcategories: List<CategoryWithSubcategories>,
             billingCycleStartDay: Int,
             filter: TransactionSearchFilter,
             today: LocalDate = LocalDate.now(),
-            zoneId: ZoneId = ZoneId.systemDefault()
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            billingCycleMode: BillingCycleMode = BillingCycleMode.FIXED_DAY,
+            billingCycleBusinessDay: Int = BillingCycleCalculator.DEFAULT_BUSINESS_DAY,
+            locale: Locale = Locale.getDefault()
         ): TransactionSearchResult {
+            val isPt = AppLanguage.isPortuguese(locale)
+            val uncategorizedLabel = if (isPt) "Sem categoria" else "Uncategorized"
             val categoryMap = categoriesWithSubcategories.associateBy { it.category.id }
             val subcategoryMap = categoriesWithSubcategories
                 .flatMap { it.subcategories }
@@ -113,7 +123,10 @@ class SearchTransactionsUseCase(
             val currentCyclePeriod = BillingCycleCalculator.calculate(
                 referenceDate = today,
                 billingCycleStartDay = billingCycleStartDay,
-                zoneId = zoneId
+                zoneId = zoneId,
+                mode = billingCycleMode,
+                businessDay = billingCycleBusinessDay,
+                locale = locale
             )
 
             val periodBounds: Pair<Long, Long>? = when (filter.period) {
@@ -158,7 +171,7 @@ class SearchTransactionsUseCase(
                     val sub = tx.subcategoryId?.let { subcategoryMap[it] }
                     EnrichedTransaction(
                         transaction = tx,
-                        categoryName = cat?.name ?: "Sem categoria",
+                        categoryName = cat?.name ?: uncategorizedLabel,
                         categoryIconKey = cat?.iconKey ?: "category",
                         categoryColorHex = cat?.colorHex,
                         subcategoryName = sub?.name
@@ -210,7 +223,7 @@ class SearchTransactionsUseCase(
                 .map { (date, itemsOnDate) ->
                     TransactionDateGroup(
                         date = date,
-                        headerLabel = formatDateGroupHeader(date, today),
+                        headerLabel = formatDateGroupHeader(date, today, locale),
                         totalCents = itemsOnDate.sumOf { it.transaction.amountCents },
                         items = itemsOnDate
                     )
@@ -222,16 +235,33 @@ class SearchTransactionsUseCase(
                 totalCount = sortedItems.size,
                 totalAmountCents = sortedItems.sumOf { it.transaction.amountCents },
                 categoriesWithSubcategories = categoriesWithSubcategories,
-                currentCycleLabel = currentCyclePeriod.labelPtBr
+                currentCycleLabel = currentCyclePeriod.label
             )
         }
 
-        fun formatDateGroupHeader(date: LocalDate, today: LocalDate): String {
-            val shortMonth = SHORT_MONTHS_PT_BR[date.monthValue - 1]
-            return when (date) {
-                today -> "Hoje · %02d %s".format(Locale.US, date.dayOfMonth, shortMonth)
-                today.minusDays(1) -> "Ontem · %02d %s".format(Locale.US, date.dayOfMonth, shortMonth)
-                else -> "%02d %s %04d".format(Locale.US, date.dayOfMonth, shortMonth, date.year)
+        fun formatDateGroupHeader(
+            date: LocalDate,
+            today: LocalDate,
+            locale: Locale = Locale.getDefault()
+        ): String {
+            val isPt = AppLanguage.isPortuguese(locale)
+            val shortMonth = BillingCycleCalculator.formatShortMonth(
+                monthNumber = date.monthValue,
+                locale = locale,
+                capitalized = !isPt
+            )
+            return if (isPt) {
+                when (date) {
+                    today -> "Hoje · %02d %s".format(Locale.US, date.dayOfMonth, shortMonth)
+                    today.minusDays(1) -> "Ontem · %02d %s".format(Locale.US, date.dayOfMonth, shortMonth)
+                    else -> "%02d %s %04d".format(Locale.US, date.dayOfMonth, shortMonth, date.year)
+                }
+            } else {
+                when (date) {
+                    today -> "Today · %s %02d".format(Locale.US, shortMonth, date.dayOfMonth)
+                    today.minusDays(1) -> "Yesterday · %s %02d".format(Locale.US, shortMonth, date.dayOfMonth)
+                    else -> "%s %02d, %04d".format(Locale.US, shortMonth, date.dayOfMonth, date.year)
+                }
             }
         }
     }

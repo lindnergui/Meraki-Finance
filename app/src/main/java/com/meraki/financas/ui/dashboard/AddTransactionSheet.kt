@@ -51,13 +51,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.SupportedCurrency
+import com.meraki.financas.domain.util.BillingCycleCalculator
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.domain.util.InstallmentCalculator
@@ -72,6 +78,10 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
+import com.meraki.financas.ui.util.findFallbackSubcategoryId
+import com.meraki.financas.ui.util.formatShortChipDate
+import com.meraki.financas.ui.util.labelRes
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -79,15 +89,11 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
 
-private val SHORT_MONTHS = listOf(
-    "jan", "fev", "mar", "abr", "mai", "jun",
-    "jul", "ago", "set", "out", "nov", "dez"
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTransactionSheet(
     categoriesWithSubcategories: List<CategoryWithSubcategories>,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     onSave: (
         amountCents: Long,
         merchantName: String,
@@ -136,11 +142,11 @@ fun AddTransactionSheet(
     val subcategoryListState = rememberLazyListState()
 
     LaunchedEffect(selectedCategoryGroup?.category?.id) {
-        selectedSubcategoryId = sortedSubcategories
-            .firstOrNull { it.name.equals("Outros", ignoreCase = true) }?.id
-            ?: sortedSubcategories.firstOrNull()?.id
+        selectedSubcategoryId = sortedSubcategories.findFallbackSubcategoryId()
     }
 
+    val context = LocalContext.current
+    val activeLocale = remember(context) { AppLanguageManager.resolveActiveLocale(context) }
     val today = LocalDate.now()
     val yesterday = today.minusDays(1)
     val isToday = selectedDate == today
@@ -161,7 +167,7 @@ fun AddTransactionSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Novo lançamento",
+                text = stringResource(R.string.add_tx_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
@@ -169,7 +175,8 @@ fun AddTransactionSheet(
             CurrencyInputField(
                 amountCents = amountCents,
                 onAmountCentsChange = { amountCents = it },
-                label = "Valor",
+                currency = currency,
+                label = stringResource(R.string.common_amount),
                 isHero = true
             )
 
@@ -178,8 +185,8 @@ fun AddTransactionSheet(
                 onValueChange = { merchantName = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Onde / Descrição") },
-                placeholder = { Text("Ex.: Mercado, Uber, Aporte CDB") },
+                label = { Text(stringResource(R.string.add_tx_where_label)) },
+                placeholder = { Text(stringResource(R.string.add_tx_where_placeholder)) },
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Next,
                     capitalization = KeyboardCapitalization.Sentences
@@ -202,7 +209,7 @@ fun AddTransactionSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Categoria",
+                    text = stringResource(R.string.common_category),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -229,7 +236,7 @@ fun AddTransactionSheet(
             if (sortedSubcategories.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Subcategoria",
+                        text = stringResource(R.string.common_subcategory),
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiTextSecondary
                     )
@@ -255,7 +262,7 @@ fun AddTransactionSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Data",
+                    text = stringResource(R.string.common_date),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -265,7 +272,7 @@ fun AddTransactionSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SelectablePillChip(
-                        label = "Hoje",
+                        label = stringResource(R.string.common_today),
                         isSelected = isToday,
                         onClick = {
                             clearKeyboard()
@@ -273,7 +280,7 @@ fun AddTransactionSheet(
                         }
                     )
                     SelectablePillChip(
-                        label = "Ontem",
+                        label = stringResource(R.string.common_yesterday),
                         isSelected = isYesterday,
                         onClick = {
                             clearKeyboard()
@@ -283,9 +290,9 @@ fun AddTransactionSheet(
                     Spacer(modifier = Modifier.weight(1f))
                     SelectablePillChip(
                         label = if (!isToday && !isYesterday) {
-                            formatShortChipDate(selectedDate)
+                            formatShortChipDate(selectedDate.dayOfMonth, selectedDate.monthValue)
                         } else {
-                            "Outra"
+                            stringResource(R.string.common_other_date)
                         },
                         isSelected = !isToday && !isYesterday,
                         leadingIcon = Icons.Rounded.CalendarToday,
@@ -296,7 +303,14 @@ fun AddTransactionSheet(
                     )
                 }
                 Text(
-                    text = formatPickerDateLabel(selectedDate, today, yesterday),
+                    text = formatPickerDateLabel(
+                        date = selectedDate,
+                        today = today,
+                        yesterday = yesterday,
+                        todayLabel = stringResource(R.string.common_today),
+                        yesterdayLabel = stringResource(R.string.common_yesterday),
+                        locale = activeLocale
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MerakiTextSecondary
                 )
@@ -320,12 +334,12 @@ fun AddTransactionSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Compra parcelada (Nx)",
+                                text = stringResource(R.string.add_tx_installments_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MerakiTextPrimary
                             )
                             Text(
-                                text = "Lança e projeta automaticamente as próximas parcelas",
+                                text = stringResource(R.string.add_tx_installments_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MerakiTextSecondary
                             )
@@ -364,7 +378,10 @@ fun AddTransactionSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Ajuste fino (2x–${InstallmentCalculator.MAX_INSTALLMENTS}x)",
+                                text = stringResource(
+                                    R.string.add_tx_installments_custom_label,
+                                    InstallmentCalculator.MAX_INSTALLMENTS
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiTextSecondary
                             )
@@ -380,7 +397,12 @@ fun AddTransactionSheet(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.Remove, contentDescription = "Diminuir parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Rounded.Remove,
+                                            contentDescription = stringResource(R.string.add_tx_decrease_installments),
+                                            tint = MerakiTextPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                                 Text(
@@ -400,7 +422,12 @@ fun AddTransactionSheet(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.Add, contentDescription = "Aumentar parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Rounded.Add,
+                                            contentDescription = stringResource(R.string.add_tx_increase_installments),
+                                            tint = MerakiTextPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }
@@ -409,7 +436,7 @@ fun AddTransactionSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             InstallmentAmountMode.entries.forEach { mode ->
                                 SelectablePillChip(
-                                    label = mode.labelPtBr,
+                                    label = stringResource(mode.labelRes()),
                                     isSelected = installmentMode == mode,
                                     onClick = {
                                         clearKeyboard()
@@ -434,7 +461,12 @@ fun AddTransactionSheet(
                             val firstSlice = plan.first().amountCents
                             val totalPlanned = plan.sumOf { it.amountCents }
                             Text(
-                                text = "${installmentCount}x de ${CurrencyFormatter.formatCents(firstSlice)} · Total ${CurrencyFormatter.formatCents(totalPlanned)}",
+                                text = stringResource(
+                                    R.string.add_tx_installment_preview_single,
+                                    installmentCount,
+                                    CurrencyFormatter.formatCents(firstSlice, currency),
+                                    CurrencyFormatter.formatCents(totalPlanned, currency)
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiAcidLime
                             )
@@ -448,7 +480,7 @@ fun AddTransactionSheet(
                 onValueChange = { notes = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Observação (opcional)") },
+                label = { Text(stringResource(R.string.common_notes_optional)) },
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Done,
                     capitalization = KeyboardCapitalization.Sentences
@@ -477,7 +509,7 @@ fun AddTransactionSheet(
                 selectedCategoryGroup != null
 
             MerakiPillButton(
-                text = "Salvar lançamento",
+                text = stringResource(R.string.add_tx_save_cta),
                 enabled = canSave,
                 onClick = {
                     val categoryId = selectedCategoryGroup?.category?.id ?: return@MerakiPillButton
@@ -525,12 +557,12 @@ fun AddTransactionSheet(
                         showDatePicker = false
                     }
                 ) {
-                    Text("Confirmar", color = MerakiAcidLime)
+                    Text(stringResource(R.string.common_confirm), color = MerakiAcidLime)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancelar", color = MerakiTextSecondary)
+                    Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
                 }
             }
         ) {
@@ -589,23 +621,28 @@ private fun SelectablePillChip(
     }
 }
 
-private fun formatShortChipDate(date: LocalDate): String =
-    "%02d %s".format(Locale.US, date.dayOfMonth, SHORT_MONTHS[date.monthValue - 1])
-
 private fun formatPickerDateLabel(
     date: LocalDate,
     today: LocalDate,
-    yesterday: LocalDate
+    yesterday: LocalDate,
+    todayLabel: String,
+    yesterdayLabel: String,
+    locale: Locale
 ): String {
-    val formatted = "%02d %s %04d".format(
-        Locale.US,
-        date.dayOfMonth,
-        SHORT_MONTHS[date.monthValue - 1],
-        date.year
+    val isPt = AppLanguage.isPortuguese(locale)
+    val shortMonth = BillingCycleCalculator.formatShortMonth(
+        monthNumber = date.monthValue,
+        locale = locale,
+        capitalized = !isPt
     )
+    val formatted = if (isPt) {
+        "%02d %s %04d".format(Locale.US, date.dayOfMonth, shortMonth, date.year)
+    } else {
+        "%s %02d, %04d".format(Locale.US, shortMonth, date.dayOfMonth, date.year)
+    }
     return when (date) {
-        today -> "Hoje · $formatted"
-        yesterday -> "Ontem · $formatted"
+        today -> "$todayLabel · $formatted"
+        yesterday -> "$yesterdayLabel · $formatted"
         else -> formatted
     }
 }

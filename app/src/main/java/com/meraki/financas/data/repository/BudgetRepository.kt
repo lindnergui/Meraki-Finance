@@ -11,9 +11,11 @@ import com.meraki.financas.data.local.entity.IncomeSourceEntity
 import com.meraki.financas.data.local.entity.SubcategoryEntity
 import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.preferences.BudgetSettings
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.BudgetTemplate
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.SupportedBankCatalog
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.BudgetRebalancer
 import kotlinx.coroutines.flow.Flow
 
@@ -441,4 +443,22 @@ class BudgetRepository(
 
     suspend fun setBlockScreenshots(block: Boolean) =
         preferences.setBlockScreenshots(block)
+
+    suspend fun setCurrencyCode(code: String) =
+        preferences.setCurrencyCode(code)
+
+    suspend fun setCurrency(currency: SupportedCurrency) =
+        preferences.setCurrency(currency)
+
+    suspend fun setBillingCycleMode(mode: BillingCycleMode) =
+        preferences.setBillingCycleMode(mode)
+
+    suspend fun setBillingCycleBusinessDay(businessDay: Int) =
+        preferences.setBillingCycleBusinessDay(businessDay)
+
+    suspend fun setBillingCycleConfig(
+        mode: BillingCycleMode,
+        startDay: Int,
+        businessDay: Int
+    ) = preferences.setBillingCycleConfig(mode, startDay, businessDay)
 }

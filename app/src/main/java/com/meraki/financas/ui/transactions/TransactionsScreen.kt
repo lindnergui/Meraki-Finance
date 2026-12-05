@@ -50,19 +50,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.R
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.usecase.EnrichedTransaction
 import com.meraki.financas.domain.usecase.TransactionOriginFilter
 import com.meraki.financas.domain.usecase.TransactionPeriodFilter
 import com.meraki.financas.domain.usecase.TransactionSortOrder
+import com.meraki.financas.domain.util.BillingCycleCalculator
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiButtonVariant
@@ -79,15 +85,12 @@ import com.meraki.financas.ui.theme.MerakiOnAcidLime
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
+import com.meraki.financas.ui.util.labelRes
 import org.koin.androidx.compose.koinViewModel
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
-
-private val LEDGER_SHORT_MONTHS = listOf(
-    "jan", "fev", "mar", "abr", "mai", "jun",
-    "jul", "ago", "set", "out", "nov", "dez"
-)
 
 @Composable
 fun TransactionsScreen(
@@ -99,6 +102,8 @@ fun TransactionsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var lastEvent by remember { mutableStateOf<TransactionsEvent.ShowSnackbar?>(null) }
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val activeLocale = remember(context) { AppLanguageManager.resolveActiveLocale(context) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -108,7 +113,7 @@ fun TransactionsScreen(
                 is TransactionsEvent.ShowSnackbar -> {
                     lastEvent = event
                     snackbarHostState.showSnackbar(
-                        message = event.message,
+                        message = event.message.asString(context),
                         duration = SnackbarDuration.Short
                     )
                 }
@@ -153,19 +158,22 @@ fun TransactionsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Voltar",
+                                    contentDescription = stringResource(R.string.common_back),
                                     tint = MerakiTextPrimary
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Column {
                                 Text(
-                                    text = "Extrato",
+                                    text = stringResource(R.string.transactions_title),
                                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MerakiTextPrimary
                                 )
                                 Text(
-                                    text = "Ciclo atual: ${result.currentCycleLabel}",
+                                    text = stringResource(
+                                        R.string.transactions_subtitle,
+                                        result.currentCycleLabel
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MerakiTextSecondary
                                 )
@@ -180,7 +188,7 @@ fun TransactionsScreen(
                         onValueChange = viewModel::updateQuery,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = { Text("Buscar estabelecimento, categoria ou nota") },
+                        placeholder = { Text(stringResource(R.string.transactions_search_placeholder)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
@@ -193,7 +201,7 @@ fun TransactionsScreen(
                                 IconButton(onClick = { viewModel.updateQuery("") }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Limpar busca",
+                                        contentDescription = stringResource(R.string.transactions_clear_search),
                                         tint = MerakiTextSecondary
                                     )
                                 }
@@ -230,7 +238,7 @@ fun TransactionsScreen(
                         ) {
                             items(TransactionPeriodFilter.entries, key = { it.name }) { period ->
                                 LedgerFilterChip(
-                                    label = period.label,
+                                    label = stringResource(period.labelRes()),
                                     isSelected = uiState.filter.period == period,
                                     onClick = { viewModel.selectPeriod(period) }
                                 )
@@ -244,7 +252,7 @@ fun TransactionsScreen(
                         ) {
                             item {
                                 LedgerFilterChip(
-                                    label = "Todas categorias",
+                                    label = stringResource(R.string.transactions_all_categories),
                                     isSelected = uiState.filter.categoryId == null,
                                     onClick = { viewModel.selectCategory(null) }
                                 )
@@ -265,14 +273,14 @@ fun TransactionsScreen(
                         ) {
                             items(TransactionOriginFilter.entries, key = { "orig_${it.name}" }) { origin ->
                                 LedgerFilterChip(
-                                    label = origin.label,
+                                    label = stringResource(origin.labelRes()),
                                     isSelected = uiState.filter.origin == origin,
                                     onClick = { viewModel.selectOrigin(origin) }
                                 )
                             }
                             items(TransactionSortOrder.entries, key = { "sort_${it.name}" }) { order ->
                                 LedgerFilterChip(
-                                    label = order.label,
+                                    label = stringResource(order.labelRes()),
                                     isSelected = uiState.filter.sortOrder == order,
                                     onClick = { viewModel.selectSortOrder(order) }
                                 )
@@ -291,15 +299,15 @@ fun TransactionsScreen(
                             Column {
                                 Text(
                                     text = if (result.totalCount == 1) {
-                                        "1 lançamento encontrado"
+                                        stringResource(R.string.transactions_count_one)
                                     } else {
-                                        "${result.totalCount} lançamentos encontrados"
+                                        stringResource(R.string.transactions_count_many, result.totalCount)
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MerakiTextPrimary
                                 )
                                 Text(
-                                    text = "Total filtrado",
+                                    text = stringResource(R.string.transactions_filtered_total),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MerakiTextSecondary
                                 )
@@ -307,6 +315,7 @@ fun TransactionsScreen(
                             MaskedAmountText(
                                 amountCents = result.totalAmountCents,
                                 hideValues = uiState.hideValues,
+                                currency = uiState.currency,
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 color = MerakiAcidLime,
                                 contentAlignment = Alignment.CenterEnd
@@ -323,20 +332,20 @@ fun TransactionsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "Nenhum lançamento encontrado",
+                                    text = stringResource(R.string.transactions_empty_filtered_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MerakiTextPrimary
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Tente ajustar sua busca ou limpar os filtros ativos.",
+                                    text = stringResource(R.string.transactions_empty_filtered_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MerakiTextSecondary
                                 )
                                 if (uiState.hasActiveFilters) {
                                     Spacer(modifier = Modifier.height(14.dp))
                                     MerakiPillButton(
-                                        text = "Limpar filtros",
+                                        text = stringResource(R.string.transactions_clear_filters),
                                         variant = MerakiButtonVariant.Secondary,
                                         onClick = viewModel::clearFilters
                                     )
@@ -362,6 +371,7 @@ fun TransactionsScreen(
                                 MaskedAmountText(
                                     amountCents = group.totalCents,
                                     hideValues = uiState.hideValues,
+                                    currency = uiState.currency,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MerakiTextSecondary,
                                     contentAlignment = Alignment.CenterEnd
@@ -373,7 +383,9 @@ fun TransactionsScreen(
                             LedgerTransactionRow(
                                 item = item,
                                 hideValues = uiState.hideValues,
+                                currency = uiState.currency,
                                 formattedTime = formatLedgerTime(item.transaction.timestamp),
+                                activeLocale = activeLocale,
                                 onClick = { viewModel.openEditSheet(item.transaction.id) }
                             )
                         }
@@ -383,7 +395,9 @@ fun TransactionsScreen(
                         LedgerTransactionRow(
                             item = item,
                             hideValues = uiState.hideValues,
-                            formattedTime = formatLedgerDateTime(item.transaction.timestamp),
+                            currency = uiState.currency,
+                            formattedTime = formatLedgerDateTime(item.transaction.timestamp, activeLocale),
+                            activeLocale = activeLocale,
                             onClick = { viewModel.openEditSheet(item.transaction.id) }
                         )
                     }
@@ -426,6 +440,7 @@ fun TransactionsScreen(
             transaction = item.transaction,
             categoriesWithSubcategories = categoriesWithSubs,
             hideValues = uiState.hideValues,
+            currency = uiState.currency,
             suggestedKeyword = suggestedKw,
             hasExactKeywordRule = viewModel.isExactKeywordSaved(suggestedKw),
             onSave = { txId, amountCents, merchantName, categoryId, subcategoryId, timestamp, notes ->
@@ -456,6 +471,7 @@ fun TransactionsScreen(
             initialCategoryId = item.transaction.categoryId,
             initialSubcategoryId = item.transaction.subcategoryId,
             hideValues = uiState.hideValues,
+            currency = uiState.currency,
             onConfirmSplit = { parts ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.confirmSplit(parts)
@@ -492,7 +508,9 @@ private fun LedgerFilterChip(
 private fun LedgerTransactionRow(
     item: EnrichedTransaction,
     hideValues: Boolean,
+    currency: SupportedCurrency,
     formattedTime: String,
+    activeLocale: Locale,
     onClick: () -> Unit
 ) {
     val accentColor = CategoryIconMapper.accentColorFor(item.categoryColorHex)
@@ -562,7 +580,7 @@ private fun LedgerTransactionRow(
                                 color = MerakiAcidLime.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    text = "Dividido",
+                                    text = stringResource(R.string.dashboard_split_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MerakiAcidLime,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
@@ -577,7 +595,7 @@ private fun LedgerTransactionRow(
                         item.categoryName
                     }
                     val originSuffix = if (item.transaction.origin == TransactionOrigin.NOTIFICATION) {
-                        " · ${PendingViewModel.bankDisplayName(item.transaction.sourcePackage)}"
+                        " · ${PendingViewModel.bankDisplayName(item.transaction.sourcePackage, activeLocale)}"
                     } else {
                         ""
                     }
@@ -597,6 +615,7 @@ private fun LedgerTransactionRow(
             MaskedAmountText(
                 amountCents = item.transaction.amountCents,
                 hideValues = hideValues,
+                currency = currency,
                 style = MaterialTheme.typography.titleSmall,
                 color = MerakiTextPrimary,
                 contentAlignment = Alignment.CenterEnd
@@ -610,14 +629,29 @@ private fun formatLedgerTime(epochMillis: Long): String {
     return "%02d:%02d".format(Locale.US, dateTime.hour, dateTime.minute)
 }
 
-private fun formatLedgerDateTime(epochMillis: Long): String {
+private fun formatLedgerDateTime(epochMillis: Long, locale: Locale): String {
     val dateTime = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
-    val monthLabel = LEDGER_SHORT_MONTHS[dateTime.monthValue - 1]
-    return "%02d %s · %02d:%02d".format(
-        Locale.US,
-        dateTime.dayOfMonth,
-        monthLabel,
-        dateTime.hour,
-        dateTime.minute
+    val isPt = AppLanguage.isPortuguese(locale)
+    val monthLabel = BillingCycleCalculator.formatShortMonth(
+        monthNumber = dateTime.monthValue,
+        locale = locale,
+        capitalized = !isPt
     )
+    return if (isPt) {
+        "%02d %s · %02d:%02d".format(
+            Locale.US,
+            dateTime.dayOfMonth,
+            monthLabel,
+            dateTime.hour,
+            dateTime.minute
+        )
+    } else {
+        "%s %02d · %02d:%02d".format(
+            Locale.US,
+            monthLabel,
+            dateTime.dayOfMonth,
+            dateTime.hour,
+            dateTime.minute
+        )
+    }
 }

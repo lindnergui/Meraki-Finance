@@ -26,6 +26,7 @@ import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
 import com.meraki.financas.domain.usecase.SearchTransactionsUseCase
 import com.meraki.financas.domain.usecase.SplitTransactionUseCase
 import com.meraki.financas.domain.usecase.UpdateTransactionUseCase
+import com.meraki.financas.domain.util.CurrentDateProvider
 import com.meraki.financas.service.MerakiNotificationHelper
 import com.meraki.financas.ui.analytics.AnalyticsViewModel
 import com.meraki.financas.ui.dashboard.DashboardViewModel
@@ -36,6 +37,7 @@ import com.meraki.financas.ui.security.AppLockManager
 import com.meraki.financas.ui.settings.ManageCategoriesViewModel
 import com.meraki.financas.ui.settings.SettingsViewModel
 import com.meraki.financas.ui.transactions.TransactionsViewModel
+import com.meraki.financas.ui.util.AppLanguageManager
 import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import com.meraki.financas.ui.widget.WidgetDataProvider
 import org.koin.android.ext.koin.androidContext
@@ -66,7 +68,7 @@ val appModule = module {
     single { get<AppDatabase>().recurringExpenseDao() }
 
     // Seed Inicial
-    single { DatabaseSeeder(get(), get(), get()) }
+    single { DatabaseSeeder(get(), get(), get()) { AppLanguageManager.resolveActiveLocale(androidContext()) } }
 
     // Preferências (DataStore)
     single { androidContext().budgetDataStore }
@@ -78,21 +80,45 @@ val appModule = module {
     single { KeywordRuleRepository(get(), get()) }
     single { RecurringExpenseRepository(get()) }
 
-    // Parser, Notificações, Diagnóstico, Relatórios, Widgets & Backup
+    // Parser, Notificações, Diagnóstico, Relatórios, Widgets, Data Real & Backup
+    single { CurrentDateProvider() }
     single { NotificationParser() }
     single { NotificationDiagnosticsBuffer() }
     single { MerakiNotificationHelper(androidContext()) }
     single { MerakiWidgetUpdater(androidContext()) }
     single { MonthlyPdfReportGenerator() }
-    single { BackupManager(get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { BackupManager(get(), get(), get(), get(), get(), get(), get(), get(), localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }) }
 
     // UseCases
-    factory { ObserveMonthlyBudgetUseCase(get(), get()) }
-    factory { ObserveAnalyticsUseCase(get(), get(), get()) }
-    factory { BuildMonthlyPdfReportDataUseCase(get(), get(), get()) }
+    factory {
+        ObserveMonthlyBudgetUseCase(
+            budgetRepository = get(),
+            transactionRepository = get(),
+            currentDateProvider = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
+        )
+    }
+    factory {
+        ObserveAnalyticsUseCase(
+            observeMonthlyBudgetUseCase = get(),
+            budgetRepository = get(),
+            transactionRepository = get(),
+            currentDateProvider = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
+        )
+    }
+    factory {
+        BuildMonthlyPdfReportDataUseCase(
+            budgetRepository = get(),
+            transactionRepository = get(),
+            observeAnalyticsUseCase = get(),
+            currentDateProvider = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
+        )
+    }
     factory { MatchKeywordRuleUseCase(get()) }
     factory { CategorizeTransactionUseCase(get(), get(), get()) }
-    factory { EvaluateBudgetAlertUseCase(get(), get(), get()) }
+    factory { EvaluateBudgetAlertUseCase(get(), get(), get(), currentDateProvider = get()) }
     factory {
         val database = get<AppDatabase>()
         CreateInstallmentTransactionsUseCase(
@@ -109,7 +135,9 @@ val appModule = module {
             budgetRepository = get(),
             evaluateBudgetAlertUseCase = get(),
             notificationHelper = get(),
-            runInTransaction = { block -> database.withTransaction { block() } }
+            runInTransaction = { block -> database.withTransaction { block() } },
+            currentDateProvider = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
         )
     }
     factory {
@@ -132,15 +160,30 @@ val appModule = module {
             runInTransaction = { block -> database.withTransaction { block() } }
         )
     }
-    factory { SearchTransactionsUseCase(get(), get()) }
+    factory {
+        SearchTransactionsUseCase(
+            budgetRepository = get(),
+            transactionRepository = get(),
+            currentDateProvider = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
+        )
+    }
 
     // Widgets & Segurança em Memória
-    single { WidgetDataProvider(get(), get()) }
+    single { WidgetDataProvider(get(), get(), get()) }
     single { AppLockManager() }
 
     // ViewModels
     viewModel { RootViewModel(get(), get(), get(), get()) }
-    viewModel { OnboardingViewModel(get(), get(), get()) }
+    viewModel {
+        OnboardingViewModel(
+            budgetRepository = get(),
+            databaseSeeder = get(),
+            widgetUpdater = get(),
+            currentDateProvider = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
+        )
+    }
     viewModel {
         DashboardViewModel(
             observeMonthlyBudgetUseCase = get(),
@@ -153,7 +196,9 @@ val appModule = module {
             updateTransactionUseCase = get(),
             splitTransactionUseCase = get(),
             notificationHelper = get(),
-            widgetUpdater = get()
+            currentDateProvider = get(),
+            widgetUpdater = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
         )
     }
     viewModel {
@@ -167,10 +212,20 @@ val appModule = module {
             evaluateBudgetAlertUseCase = get(),
             splitTransactionUseCase = get(),
             notificationHelper = get(),
-            widgetUpdater = get()
+            widgetUpdater = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
         )
     }
-    viewModel { AnalyticsViewModel(get(), get(), get(), get()) }
+    viewModel {
+        AnalyticsViewModel(
+            observeAnalyticsUseCase = get(),
+            budgetRepository = get(),
+            buildMonthlyPdfReportDataUseCase = get(),
+            monthlyPdfReportGenerator = get(),
+            currentDateProvider = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
+        )
+    }
     viewModel {
         SettingsViewModel(
             budgetRepository = get(),
@@ -183,7 +238,9 @@ val appModule = module {
             notificationHelper = get(),
             buildMonthlyPdfReportDataUseCase = get(),
             monthlyPdfReportGenerator = get(),
-            widgetUpdater = get()
+            currentDateProvider = get(),
+            widgetUpdater = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
         )
     }
     viewModel { ManageCategoriesViewModel(get(), get()) }
@@ -197,7 +254,8 @@ val appModule = module {
             keywordRuleRepository = get(),
             notificationParser = get(),
             notificationHelper = get(),
-            widgetUpdater = get()
+            widgetUpdater = get(),
+            localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
         )
     }
 }

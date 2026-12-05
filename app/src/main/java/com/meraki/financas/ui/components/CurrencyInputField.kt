@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiBorder
@@ -39,11 +40,12 @@ fun CurrencyInputField(
     amountCents: Long,
     onAmountCentsChange: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     label: String? = null,
     enabled: Boolean = true,
     isHero: Boolean = false
 ) {
-    val formattedText = CurrencyFormatter.formatCents(amountCents.coerceAtLeast(0L))
+    val formattedText = CurrencyFormatter.formatCents(amountCents.coerceAtLeast(0L), currency)
     val textFieldValue = TextFieldValue(
         text = formattedText,
         selection = TextRange(formattedText.length)

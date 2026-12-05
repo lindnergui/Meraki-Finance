@@ -37,9 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.BudgetProgressBar
 import com.meraki.financas.ui.components.CategoryIconMapper
@@ -53,12 +57,14 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryDetailSheet(
     detailState: CategoryDetailSheetState,
     hideValues: Boolean,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     formatDateTime: (Long) -> String,
     onTransactionClick: (Long) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
@@ -75,6 +81,7 @@ fun CategoryDetailSheet(
         contentColor = MerakiTextPrimary
     ) {
         val summary = detailState.summary
+        val activeLocale = AppLanguageManager.resolveActiveLocale(LocalContext.current)
         val statusColor = when (summary.alertLevel) {
             BudgetAlertLevel.EXCEEDED_100 -> MerakiAlertCritical
             BudgetAlertLevel.WARNING_80 -> MerakiAlertWarning
@@ -83,13 +90,20 @@ fun CategoryDetailSheet(
         }
         val statusLabel = when {
             summary.category.type == CategoryType.GOAL &&
-                summary.alertLevel == BudgetAlertLevel.GOAL_REACHED -> "Meta atingida"
-            summary.category.type == CategoryType.GOAL ->
-                "Faltam ${CurrencyFormatter.formatOrMask(summary.remainingCents.coerceAtLeast(0L), hideValues)}"
-            summary.remainingCents < 0L ->
-                "Estourou ${CurrencyFormatter.formatOrMask(-summary.remainingCents, hideValues)}"
-            else ->
-                "Restam ${CurrencyFormatter.formatOrMask(summary.remainingCents, hideValues)}"
+                summary.alertLevel == BudgetAlertLevel.GOAL_REACHED ->
+                stringResource(R.string.category_detail_status_goal_reached)
+            summary.category.type == CategoryType.GOAL -> stringResource(
+                R.string.dashboard_status_goal_missing,
+                CurrencyFormatter.formatOrMask(summary.remainingCents.coerceAtLeast(0L), hideValues, currency)
+            )
+            summary.remainingCents < 0L -> stringResource(
+                R.string.dashboard_status_exceeded,
+                CurrencyFormatter.formatOrMask(-summary.remainingCents, hideValues, currency)
+            )
+            else -> stringResource(
+                R.string.dashboard_status_remaining,
+                CurrencyFormatter.formatOrMask(summary.remainingCents, hideValues, currency)
+            )
         }
 
         LazyColumn(
@@ -128,11 +142,17 @@ fun CategoryDetailSheet(
                                 color = MerakiTextPrimary
                             )
                             Text(
-                                text = if (summary.category.type == CategoryType.GOAL) {
-                                    "Meta de aporte • ${summary.category.percentage}%"
-                                } else {
-                                    "Teto de gasto • ${summary.category.percentage}%"
-                                },
+                                text = stringResource(
+                                    R.string.category_detail_header_subtitle,
+                                    stringResource(
+                                        if (summary.category.type == CategoryType.GOAL) {
+                                            R.string.common_goal_full_label
+                                        } else {
+                                            R.string.common_cap_full_label
+                                        }
+                                    ),
+                                    summary.category.percentage
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiTextSecondary
                             )
@@ -144,7 +164,7 @@ fun CategoryDetailSheet(
                         color = statusColor.copy(alpha = 0.14f)
                     ) {
                         Text(
-                            text = CurrencyFormatter.formatPercentage(summary.usagePercent),
+                            text = CurrencyFormatter.formatPercentage(summary.usagePercent, locale = activeLocale),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (statusColor == MerakiTextSecondary) MerakiAcidLime else statusColor,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -161,7 +181,11 @@ fun CategoryDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues)} de ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues)}",
+                            text = stringResource(
+                                R.string.dashboard_spent_of_allocated,
+                                CurrencyFormatter.formatOrMask(summary.spentCents, hideValues, currency),
+                                CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues, currency)
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = MerakiTextPrimary
                         )
@@ -182,7 +206,7 @@ fun CategoryDetailSheet(
             if (detailState.subcategoriesBreakdown.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Por subcategoria",
+                        text = stringResource(R.string.category_detail_by_subcategory),
                         style = MaterialTheme.typography.titleSmall,
                         color = MerakiTextPrimary
                     )
@@ -203,7 +227,7 @@ fun CategoryDetailSheet(
                                         color = MerakiTextPrimary
                                     )
                                     Text(
-                                        text = "${sub.transactionCount} lançamento(s)",
+                                        text = stringResource(R.string.category_detail_tx_count, sub.transactionCount),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MerakiTextSecondary
                                     )
@@ -211,6 +235,7 @@ fun CategoryDetailSheet(
                                 MaskedAmountText(
                                     amountCents = sub.totalCents,
                                     hideValues = hideValues,
+                                    currency = currency,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MerakiAcidLime,
                                     contentAlignment = Alignment.CenterEnd
@@ -229,7 +254,7 @@ fun CategoryDetailSheet(
 
             item {
                 Text(
-                    text = "Lançamentos no ciclo",
+                    text = stringResource(R.string.category_detail_cycle_transactions),
                     style = MaterialTheme.typography.titleSmall,
                     color = MerakiTextPrimary
                 )
@@ -239,7 +264,7 @@ fun CategoryDetailSheet(
                 item {
                     MerakiCard(contentPadding = PaddingValues(16.dp)) {
                         Text(
-                            text = "Nenhum lançamento confirmado nesta categoria neste ciclo.",
+                            text = stringResource(R.string.category_detail_empty_transactions),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MerakiTextSecondary
                         )
@@ -310,6 +335,7 @@ fun CategoryDetailSheet(
                                 MaskedAmountText(
                                     amountCents = item.transaction.amountCents,
                                     hideValues = hideValues,
+                                    currency = currency,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MerakiTextPrimary,
                                     contentAlignment = Alignment.CenterEnd
@@ -320,7 +346,7 @@ fun CategoryDetailSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Excluir lançamento",
+                                        contentDescription = stringResource(R.string.category_detail_delete_tx_desc),
                                         tint = MerakiTextSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -341,6 +367,7 @@ fun CategoryDetailSheet(
             merchantName = tx.merchantName,
             amountCents = tx.amountCents,
             hideValues = hideValues,
+            currency = currency,
             installmentNumber = tx.installmentNumber,
             installmentTotal = tx.installmentTotal,
             onConfirm = {
@@ -365,6 +392,7 @@ fun DeleteTransactionDialog(
     merchantName: String,
     amountCents: Long,
     hideValues: Boolean = false,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     installmentNumber: Int? = null,
     installmentTotal: Int? = null,
     onConfirm: () -> Unit,
@@ -384,19 +412,31 @@ fun DeleteTransactionDialog(
         title = {
             Text(
                 text = if (isInstallmentDelete) {
-                    "Excluir parcela $installmentNumber/$installmentTotal?"
+                    stringResource(
+                        R.string.category_detail_delete_installment_title,
+                        installmentNumber!!,
+                        installmentTotal!!
+                    )
                 } else {
-                    "Excluir lançamento?"
+                    stringResource(R.string.category_detail_delete_single_title)
                 },
                 style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
+            val formatted = CurrencyFormatter.formatOrMask(amountCents, hideValues, currency)
             Text(
                 text = if (isInstallmentDelete) {
-                    "Deseja excluir somente a parcela $installmentNumber/$installmentTotal de \"$merchantName\" (${CurrencyFormatter.formatOrMask(amountCents, hideValues)}) ou também todas as próximas parcelas?"
+                    stringResource(
+                        R.string.category_detail_delete_installment_message,
+                        "$merchantName ($formatted)"
+                    )
                 } else {
-                    "Deseja remover \"$merchantName\" (${CurrencyFormatter.formatOrMask(amountCents, hideValues)}) deste ciclo?"
+                    stringResource(
+                        R.string.category_detail_delete_single_message,
+                        merchantName,
+                        formatted
+                    )
                 },
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -406,13 +446,13 @@ fun DeleteTransactionDialog(
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = onConfirm) {
                         Text(
-                            text = "Excluir só esta parcela",
+                            text = stringResource(R.string.category_detail_delete_only_this),
                             color = MerakiAcidLime
                         )
                     }
                     TextButton(onClick = { onDeleteFutureInstallments?.invoke() }) {
                         Text(
-                            text = "Excluir esta e as próximas",
+                            text = stringResource(R.string.category_detail_delete_this_and_next),
                             color = MerakiAlertCritical
                         )
                     }
@@ -420,7 +460,7 @@ fun DeleteTransactionDialog(
             } else {
                 TextButton(onClick = onConfirm) {
                     Text(
-                        text = "Excluir",
+                        text = stringResource(R.string.common_delete),
                         color = MerakiAlertCritical
                     )
                 }
@@ -429,7 +469,7 @@ fun DeleteTransactionDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(
-                    text = "Cancelar",
+                    text = stringResource(R.string.common_cancel),
                     color = MerakiTextSecondary
                 )
             }

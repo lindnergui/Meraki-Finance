@@ -53,3 +53,6 @@
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
 -keep class com.meraki.financas.ui.widget.** { *; }
+
+# AppCompat per-app locales metadata service
+-keep class androidx.appcompat.app.AppLocalesMetadataHolderService { *; }

@@ -2,9 +2,11 @@ package com.meraki.financas.ui.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.R
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.parser.NotificationParser
 import com.meraki.financas.domain.usecase.CreateInstallmentTransactionsUseCase
@@ -14,9 +16,11 @@ import com.meraki.financas.domain.usecase.SplitPartInput
 import com.meraki.financas.domain.usecase.SplitTransactionUseCase
 import com.meraki.financas.domain.usecase.UpdateTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.CurrentDateProvider
 import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.domain.util.TextNormalizer
 import com.meraki.financas.service.MerakiNotificationHelper
+import com.meraki.financas.ui.util.UiText
 import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -32,6 +36,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 private data class DashboardSheetState(
     val selectedCategoryId: Long? = null,
@@ -55,7 +60,9 @@ class DashboardViewModel(
     private val notificationHelper: MerakiNotificationHelper,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
-    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
+    private val currentDateProvider: CurrentDateProvider = CurrentDateProvider(),
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater(),
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) : ViewModel() {
 
     private val monthOffset = MutableStateFlow(0)
@@ -66,8 +73,7 @@ class DashboardViewModel(
 
     val uiState: StateFlow<DashboardUiState> = monthOffset
         .flatMapLatest { offset ->
-            val referenceDate = dateProvider().plusMonths(offset.toLong())
-            observeMonthlyBudgetUseCase(referenceDate).flatMapLatest { overview ->
+            observeMonthlyBudgetUseCase.observeForOffset(offset).flatMapLatest { overview ->
                 val rulesAndSheets = combine(
                     keywordRuleRepository.observeAllRules(),
                     sheetState
@@ -84,6 +90,8 @@ class DashboardViewModel(
                     budgetRepository.settingsFlow,
                     rulesAndSheets
                 ) { categoriesWithSubs, confirmedTransactions, settings, (keywords, sheets) ->
+                    val isPt = AppLanguage.isPortuguese(localeProvider())
+                    val uncategorizedLabel = if (isPt) "Sem categoria" else "Uncategorized"
                     val categoryMap = categoriesWithSubs.associateBy { it.category.id }
                     val subcategoryMap = categoriesWithSubs
                         .flatMap { it.subcategories }
@@ -94,7 +102,7 @@ class DashboardViewModel(
                         val sub = tx.subcategoryId?.let { subcategoryMap[it] }
                         DashboardTransactionItem(
                             transaction = tx,
-                            categoryName = cat?.name ?: "Sem categoria",
+                            categoryName = cat?.name ?: uncategorizedLabel,
                             categoryIconKey = cat?.iconKey ?: "category",
                             categoryColorHex = cat?.colorHex,
                             subcategoryName = sub?.name
@@ -131,7 +139,8 @@ class DashboardViewModel(
                         keywordNormalizedSet = keywords,
                         userName = settings.userName,
                         userAvatarBadge = settings.userAvatarBadge,
-                        hideValues = settings.hideValues
+                        hideValues = settings.hideValues,
+                        currency = settings.currency
                     )
                 }
             }
@@ -229,7 +238,7 @@ class DashboardViewModel(
             budgetRepository.setUserName(userName)
             budgetRepository.setUserAvatarBadge(avatarBadge)
             sheetState.update { it.copy(isEditProfileSheetVisible = false) }
-            _events.send(DashboardEvent.ShowSnackbar("Perfil atualizado."))
+            _events.send(DashboardEvent.ShowSnackbar(UiText.StringResource(R.string.settings_msg_profile_updated)))
         }
     }
 
@@ -282,34 +291,49 @@ class DashboardViewModel(
                 }
             }.onSuccess { (alertEvent, count) ->
                 widgetUpdater.requestUpdateAll()
+                val locale = localeProvider()
                 val hideValues = uiState.value.hideValues
-                val formattedAmount = CurrencyFormatter.formatOrMask(amountCents, hideValues)
+                val currency = uiState.value.currency
+                val formattedAmount = CurrencyFormatter.formatOrMask(amountCents, hideValues, currency)
                 if (count > 1) {
                     alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
-                    val alertSuffix = when (alertEvent?.alertLevel) {
+                    val alertSuffix: Any = when (alertEvent?.alertLevel) {
                         BudgetAlertLevel.EXCEEDED_100 ->
-                            " · Teto atingido em ${alertEvent.categoryName}!"
+                            UiText.StringResource(R.string.alert_suffix_exceeded, alertEvent.categoryName)
                         BudgetAlertLevel.WARNING_80 ->
-                            " · ${alertEvent.categoryName} em ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}."
+                            UiText.StringResource(R.string.alert_suffix_warning, alertEvent.categoryName)
                         else -> ""
                     }
                     _events.send(
                         DashboardEvent.ShowSnackbar(
-                            message = "Compra parcelada em ${count}x salva ($formattedAmount)$alertSuffix",
+                            message = UiText.StringResource(
+                                R.string.dashboard_msg_installments_saved_simple,
+                                count,
+                                formattedAmount,
+                                alertSuffix
+                            ),
                             isWarning = alertEvent?.alertLevel == BudgetAlertLevel.WARNING_80,
                             isCritical = alertEvent?.alertLevel == BudgetAlertLevel.EXCEEDED_100
                         )
                     )
                 } else if (alertEvent != null) {
                     notificationHelper.notifyBudgetAlert(alertEvent)
-                    val percentFormatted = CurrencyFormatter.formatPercentage(alertEvent.usagePercent)
+                    val percentFormatted = CurrencyFormatter.formatPercentage(
+                        percentage = alertEvent.usagePercent,
+                        locale = locale
+                    )
                     val message = when (alertEvent.alertLevel) {
-                        BudgetAlertLevel.EXCEEDED_100 ->
-                            "Teto atingido: ${alertEvent.categoryName} chegou a $percentFormatted!"
-                        BudgetAlertLevel.WARNING_80 ->
-                            "Atenção: ${alertEvent.categoryName} atingiu $percentFormatted do teto."
-                        else ->
-                            "Lançamento salvo: $formattedAmount"
+                        BudgetAlertLevel.EXCEEDED_100 -> UiText.StringResource(
+                            R.string.dashboard_msg_tx_saved_exceeded,
+                            alertEvent.categoryName,
+                            percentFormatted
+                        )
+                        BudgetAlertLevel.WARNING_80 -> UiText.StringResource(
+                            R.string.dashboard_msg_tx_saved_warning,
+                            alertEvent.categoryName,
+                            percentFormatted
+                        )
+                        else -> UiText.StringResource(R.string.dashboard_msg_tx_saved_amount, formattedAmount)
                     }
                     _events.send(
                         DashboardEvent.ShowSnackbar(
@@ -321,14 +345,15 @@ class DashboardViewModel(
                 } else {
                     _events.send(
                         DashboardEvent.ShowSnackbar(
-                            message = "Lançamento salvo: $formattedAmount"
+                            message = UiText.StringResource(R.string.dashboard_msg_tx_saved_amount, formattedAmount)
                         )
                     )
                 }
             }.onFailure { error ->
                 _events.send(
                     DashboardEvent.ShowSnackbar(
-                        message = error.message ?: "Erro ao salvar lançamento.",
+                        message = error.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                            ?: UiText.StringResource(R.string.dashboard_msg_error_save_tx),
                         isCritical = true
                     )
                 )
@@ -359,13 +384,22 @@ class DashboardViewModel(
                 sheetState.update { it.copy(selectedTransactionId = null) }
                 if (alertEvent != null) {
                     notificationHelper.notifyBudgetAlert(alertEvent)
-                    val percent = CurrencyFormatter.formatPercentage(alertEvent.usagePercent)
+                    val percent = CurrencyFormatter.formatPercentage(
+                        percentage = alertEvent.usagePercent,
+                        locale = localeProvider()
+                    )
                     val message = when (alertEvent.alertLevel) {
-                        BudgetAlertLevel.EXCEEDED_100 ->
-                            "Atualizado · Teto atingido em ${alertEvent.categoryName} ($percent)!"
-                        BudgetAlertLevel.WARNING_80 ->
-                            "Atualizado · ${alertEvent.categoryName} em $percent."
-                        else -> "Lançamento atualizado."
+                        BudgetAlertLevel.EXCEEDED_100 -> UiText.StringResource(
+                            R.string.dashboard_msg_tx_updated_exceeded,
+                            alertEvent.categoryName,
+                            percent
+                        )
+                        BudgetAlertLevel.WARNING_80 -> UiText.StringResource(
+                            R.string.dashboard_msg_tx_updated_warning,
+                            alertEvent.categoryName,
+                            percent
+                        )
+                        else -> UiText.StringResource(R.string.dashboard_msg_tx_updated)
                     }
                     _events.send(
                         DashboardEvent.ShowSnackbar(
@@ -375,12 +409,13 @@ class DashboardViewModel(
                         )
                     )
                 } else {
-                    _events.send(DashboardEvent.ShowSnackbar("Lançamento atualizado."))
+                    _events.send(DashboardEvent.ShowSnackbar(UiText.StringResource(R.string.dashboard_msg_tx_updated)))
                 }
             }.onFailure { error ->
                 _events.send(
                     DashboardEvent.ShowSnackbar(
-                        message = error.message ?: "Erro ao atualizar lançamento.",
+                        message = error.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                            ?: UiText.StringResource(R.string.dashboard_msg_error_update_tx),
                         isCritical = true
                     )
                 )
@@ -407,14 +442,16 @@ class DashboardViewModel(
                 } ?: result.alertEvents.firstOrNull {
                     it.alertLevel == BudgetAlertLevel.WARNING_80
                 }
-                val alertPart = when (firstAlert?.alertLevel) {
-                    BudgetAlertLevel.EXCEEDED_100 -> " · Teto atingido em ${firstAlert.categoryName}!"
-                    BudgetAlertLevel.WARNING_80 -> " · ${firstAlert.categoryName} >= 80%."
+                val alertPart: Any = when (firstAlert?.alertLevel) {
+                    BudgetAlertLevel.EXCEEDED_100 ->
+                        UiText.StringResource(R.string.alert_suffix_exceeded, firstAlert.categoryName)
+                    BudgetAlertLevel.WARNING_80 ->
+                        UiText.StringResource(R.string.alert_suffix_warning, firstAlert.categoryName)
                     else -> ""
                 }
                 _events.send(
                     DashboardEvent.ShowSnackbar(
-                        message = "Gasto dividido em ${result.partsCount} partes$alertPart",
+                        message = UiText.StringResource(R.string.dashboard_msg_split_saved, result.partsCount, alertPart),
                         isWarning = firstAlert?.alertLevel == BudgetAlertLevel.WARNING_80,
                         isCritical = firstAlert?.alertLevel == BudgetAlertLevel.EXCEEDED_100
                     )
@@ -422,7 +459,8 @@ class DashboardViewModel(
             }.onFailure { error ->
                 _events.send(
                     DashboardEvent.ShowSnackbar(
-                        message = error.message ?: "Não foi possível dividir o lançamento.",
+                        message = error.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                            ?: UiText.StringResource(R.string.dashboard_msg_error_split_tx),
                         isCritical = true
                     )
                 )
@@ -443,12 +481,14 @@ class DashboardViewModel(
             )
             if (saved != null) {
                 _events.send(
-                    DashboardEvent.ShowSnackbar("Regra \"${saved.keyword}\" salva.")
+                    DashboardEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.dashboard_msg_rule_saved, saved.keyword)
+                    )
                 )
             } else {
                 _events.send(
                     DashboardEvent.ShowSnackbar(
-                        message = "Não foi possível salvar a regra.",
+                        message = UiText.StringResource(R.string.dashboard_msg_error_save_rule),
                         isCritical = true
                     )
                 )
@@ -466,7 +506,7 @@ class DashboardViewModel(
                     splittingTransactionId = current.splittingTransactionId?.takeIf { it != transactionId }
                 )
             }
-            _events.send(DashboardEvent.ShowSnackbar("Lançamento excluído."))
+            _events.send(DashboardEvent.ShowSnackbar(UiText.StringResource(R.string.dashboard_msg_tx_deleted)))
         }
     }
 
@@ -480,7 +520,7 @@ class DashboardViewModel(
             sheetState.update {
                 it.copy(selectedTransactionId = null, splittingTransactionId = null)
             }
-            _events.send(DashboardEvent.ShowSnackbar("Parcela e próximas removidas."))
+            _events.send(DashboardEvent.ShowSnackbar(UiText.StringResource(R.string.dashboard_msg_installments_deleted)))
         }
     }
 
@@ -491,9 +531,14 @@ class DashboardViewModel(
     ): CategoryDetailSheetState? {
         val summary = overview.categories.firstOrNull { it.category.id == categoryId } ?: return null
         val categoryTransactions = allItems.filter { it.transaction.categoryId == categoryId }
+        val noSubcategoryLabel = if (AppLanguage.isPortuguese(localeProvider())) {
+            "Sem subitem"
+        } else {
+            "No subcategory"
+        }
 
         val breakdown = categoryTransactions
-            .groupBy { it.transaction.subcategoryId to (it.subcategoryName ?: "Sem subitem") }
+            .groupBy { it.transaction.subcategoryId to (it.subcategoryName ?: noSubcategoryLabel) }
             .map { (key, items) ->
                 SubcategoryBreakdown(
                     subcategoryId = key.first,

@@ -33,8 +33,11 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Repeat
@@ -43,9 +46,11 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -55,6 +60,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -75,10 +82,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meraki.financas.BuildConfig
+import com.meraki.financas.R
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.ui.components.LanguagePickerDialog
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiMonogramLogo
+import com.meraki.financas.ui.components.NotificationPermissionDisclosureDialog
 import com.meraki.financas.ui.components.UserAvatarBadge
 import com.meraki.financas.ui.pending.SimulateNotificationDialog
 import com.meraki.financas.ui.security.AppLockManager
@@ -93,6 +104,10 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
+import com.meraki.financas.ui.util.UiText
+import com.meraki.financas.ui.util.formatCycleSummary
+import com.meraki.financas.ui.util.labelRes
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -110,6 +125,9 @@ fun SettingsScreen(
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     var lastEvent by remember { mutableStateOf<SettingsEvent.ShowSnackbar?>(null) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showNotificationDisclosure by remember { mutableStateOf(false) }
+    val currentLanguage = AppLanguageManager.currentLanguage(context)
 
     fun refreshPermissions() {
         val listenerGranted = NotificationManagerCompat
@@ -139,7 +157,7 @@ fun SettingsScreen(
                 is SettingsEvent.ShowSnackbar -> {
                     lastEvent = event
                     snackbarHostState.showSnackbar(
-                        message = event.message,
+                        message = event.message.asString(context),
                         duration = SnackbarDuration.Short
                     )
                 }
@@ -219,7 +237,7 @@ fun SettingsScreen(
             ) {
                 item {
                     Text(
-                        text = "Ajustes",
+                        text = stringResource(R.string.settings_title),
                         style = MaterialTheme.typography.headlineMedium,
                         color = MerakiTextPrimary
                     )
@@ -227,7 +245,7 @@ fun SettingsScreen(
 
                 // Seção 1 — Perfil & Aparência
                 item {
-                    SettingsSectionTitle("Perfil & Aparência")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_profile))
                 }
 
                 item {
@@ -252,12 +270,14 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = uiState.settings.userName.ifBlank { "Seu perfil local" },
+                                        text = uiState.settings.userName.ifBlank {
+                                            stringResource(R.string.settings_profile_fallback)
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MerakiTextPrimary
                                     )
                                     Text(
-                                        text = "Personalize seu nome e avatar do dispositivo",
+                                        text = stringResource(R.string.settings_profile_subtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MerakiTextSecondary
                                     )
@@ -272,16 +292,27 @@ fun SettingsScreen(
                     }
                 }
 
+                item {
+                    MerakiCard(contentPadding = PaddingValues(16.dp)) {
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Language,
+                            title = stringResource(R.string.settings_language_title),
+                            subtitle = stringResource(currentLanguage.labelRes()),
+                            onClick = { showLanguageDialog = true }
+                        )
+                    }
+                }
+
                 // Seção 2 — Segurança & Privacidade
                 item {
-                    SettingsSectionTitle("Segurança & Privacidade")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_security))
                 }
 
                 item {
                     MerakiCard(contentPadding = PaddingValues(16.dp)) {
                         SettingsSwitchRow(
-                            title = "Modo Privacidade",
-                            subtitle = "Oculta os valores em reais em todas as telas",
+                            title = stringResource(R.string.settings_hide_values_title),
+                            subtitle = stringResource(R.string.settings_hide_values_subtitle),
                             checked = uiState.settings.hideValues,
                             onCheckedChange = { checked ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -294,23 +325,27 @@ fun SettingsScreen(
                             color = MerakiBorder
                         )
 
+                        val biometricEnableTitle = stringResource(R.string.settings_biometric_prompt_enable)
+                        val biometricDisableTitle = stringResource(R.string.settings_biometric_prompt_disable)
+                        val biometricSubtitle = stringResource(R.string.settings_biometric_prompt_subtitle)
+
                         SettingsSwitchRow(
-                            title = "Bloqueio por Biometria / PIN",
-                            subtitle = "Exige confirmação de identidade para abrir o app",
+                            title = stringResource(R.string.settings_biometric_title),
+                            subtitle = stringResource(R.string.settings_biometric_subtitle),
                             checked = uiState.settings.biometricLockEnabled,
                             onCheckedChange = { checked ->
                                 val canAuth = BiometricAuthHelper.canAuthenticate(context)
                                 val hostActivity = activity
                                 if (checked && !canAuth) {
                                     viewModel.showError(
-                                        "Configure uma biometria ou PIN nas configurações do aparelho."
+                                        UiText.StringResource(R.string.settings_biometric_not_enrolled)
                                     )
                                 } else if (canAuth && hostActivity != null) {
                                     appLockManager.suppressNextBackgroundLock()
                                     BiometricAuthHelper.authenticate(
                                         activity = hostActivity,
-                                        title = if (checked) "Ativar bloqueio" else "Desativar bloqueio",
-                                        subtitle = "Confirme sua identidade para alterar a proteção",
+                                        title = if (checked) biometricEnableTitle else biometricDisableTitle,
+                                        subtitle = biometricSubtitle,
                                         onSuccess = {
                                             appLockManager.clearBackgroundLockSuppression()
                                             viewModel.setBiometricLockEnabled(checked)
@@ -336,7 +371,7 @@ fun SettingsScreen(
                         if (uiState.settings.biometricLockEnabled) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Tempo para bloquear ao sair",
+                                text = stringResource(R.string.settings_lock_timeout_title),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiTextSecondary
                             )
@@ -344,11 +379,13 @@ fun SettingsScreen(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(BudgetPreferences.LOCK_TIMEOUT_OPTIONS) { timeoutSeconds ->
                                     val isSelected = timeoutSeconds == uiState.settings.lockTimeoutSeconds
-                                    val label = when (timeoutSeconds) {
-                                        0 -> "Imediato"
-                                        60 -> "1 min"
-                                        else -> "5 min"
-                                    }
+                                    val label = stringResource(
+                                        when (timeoutSeconds) {
+                                            0 -> R.string.settings_lock_timeout_immediate
+                                            60 -> R.string.settings_lock_timeout_1m
+                                            else -> R.string.settings_lock_timeout_5m
+                                        }
+                                    )
                                     Surface(
                                         onClick = { viewModel.setLockTimeoutSeconds(timeoutSeconds) },
                                         shape = CircleShape,
@@ -374,8 +411,8 @@ fun SettingsScreen(
                         )
 
                         SettingsSwitchRow(
-                            title = "Proteger tela (bloquear capturas)",
-                            subtitle = "Impede capturas de tela e prévia em aplicativos recentes",
+                            title = stringResource(R.string.settings_block_screenshots_title),
+                            subtitle = stringResource(R.string.settings_block_screenshots_subtitle),
                             checked = uiState.settings.blockScreenshots,
                             onCheckedChange = viewModel::setBlockScreenshots
                         )
@@ -384,19 +421,26 @@ fun SettingsScreen(
 
                 // Seção 3 — Orçamento & Renda
                 item {
-                    SettingsSectionTitle("Orçamento & Renda")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_budget))
                 }
 
                 item {
                     MerakiCard(contentPadding = PaddingValues(16.dp)) {
                         val incomeLabel = CurrencyFormatter.formatOrMask(
                             cents = uiState.totalIncomeCents,
-                            hideValues = uiState.settings.hideValues
+                            hideValues = uiState.settings.hideValues,
+                            currency = uiState.settings.currency
+                        )
+                        val cycleSummary = formatCycleSummary(
+                            context = context,
+                            mode = uiState.settings.billingCycleMode,
+                            fixedDay = uiState.settings.billingCycleStartDay,
+                            businessDay = uiState.settings.billingCycleBusinessDay
                         )
                         SettingsActionRow(
                             icon = Icons.Rounded.AccountBalanceWallet,
-                            title = "Renda Mensal & Ciclo",
-                            subtitle = "$incomeLabel · Início dia ${uiState.settings.billingCycleStartDay}",
+                            title = stringResource(R.string.settings_income_cycle_title),
+                            subtitle = "$incomeLabel · $cycleSummary",
                             onClick = { viewModel.openSheet(SettingsSheet.EDIT_INCOME) }
                         )
                         HorizontalDivider(
@@ -404,9 +448,21 @@ fun SettingsScreen(
                             color = MerakiBorder
                         )
                         SettingsActionRow(
+                            icon = Icons.Rounded.Payments,
+                            title = stringResource(R.string.currency_title),
+                            subtitle = stringResource(uiState.settings.currency.labelRes()),
+                            onClick = { viewModel.openSheet(SettingsSheet.SELECT_CURRENCY) }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = MerakiBorder
+                        )
+                        SettingsActionRow(
                             icon = Icons.Rounded.PieChart,
-                            title = "Porcentagens das Categorias",
-                            subtitle = uiState.percentagesSummary.ifEmpty { "Configurar divisão" },
+                            title = stringResource(R.string.settings_percentages_title),
+                            subtitle = uiState.percentagesSummary.ifEmpty {
+                                stringResource(R.string.settings_percentages_empty)
+                            },
                             onClick = { viewModel.openSheet(SettingsSheet.EDIT_PERCENTAGES) }
                         )
                         HorizontalDivider(
@@ -415,18 +471,33 @@ fun SettingsScreen(
                         )
                         SettingsActionRow(
                             icon = Icons.Rounded.Category,
-                            title = "Categorias e Subcategorias",
-                            subtitle = uiState.categoriesSummary,
+                            title = stringResource(R.string.settings_categories_title),
+                            subtitle = stringResource(
+                                R.string.settings_categories_summary,
+                                uiState.categoriesCount,
+                                uiState.subcategoriesCount
+                            ),
                             onClick = onOpenManageCategories
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 12.dp),
                             color = MerakiBorder
                         )
+                        val recurringSubtitle = if (uiState.recurringExpenses.isEmpty()) {
+                            stringResource(R.string.settings_recurring_empty_summary)
+                        } else {
+                            val active = uiState.activeRecurringExpenses
+                            val total = CurrencyFormatter.formatOrMask(
+                                cents = active.sumOf { it.amountCents },
+                                hideValues = uiState.settings.hideValues,
+                                currency = uiState.settings.currency
+                            )
+                            stringResource(R.string.settings_recurring_summary, active.size, total)
+                        }
                         SettingsActionRow(
                             icon = Icons.Rounded.Repeat,
-                            title = "Despesas Fixas Recorrentes",
-                            subtitle = uiState.recurringSummary(uiState.settings.hideValues),
+                            title = stringResource(R.string.settings_recurring_title),
+                            subtitle = recurringSubtitle,
                             onClick = { viewModel.openSheet(SettingsSheet.MANAGE_RECURRING_EXPENSES) }
                         )
                     }
@@ -434,7 +505,7 @@ fun SettingsScreen(
 
                 // Seção 4 — Captura de Notificações & Alertas
                 item {
-                    SettingsSectionTitle("Captura de Notificações & Alertas")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_notifications))
                 }
 
                 item {
@@ -448,25 +519,33 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Acesso às Notificações",
+                                    text = stringResource(R.string.settings_notification_access_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MerakiTextPrimary
                                 )
                                 Text(
-                                    text = if (listenerGranted) "Ativo" else "Desativado — toque para ativar",
+                                    text = stringResource(
+                                        if (listenerGranted) {
+                                            R.string.settings_notification_access_active
+                                        } else {
+                                            R.string.settings_notification_access_inactive
+                                        }
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = listenerColor
                                 )
                             }
                             TextButton(
-                                onClick = {
-                                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(intent)
-                                }
+                                onClick = { showNotificationDisclosure = true }
                             ) {
                                 Text(
-                                    text = if (listenerGranted) "Configurar" else "Ativar",
+                                    text = stringResource(
+                                        if (listenerGranted) {
+                                            R.string.settings_notification_access_configure
+                                        } else {
+                                            R.string.settings_notification_access_enable
+                                        }
+                                    ),
                                     color = MerakiAcidLime
                                 )
                             }
@@ -485,12 +564,18 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Notificações Push Locais",
+                                        text = stringResource(R.string.settings_post_notifications_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MerakiTextPrimary
                                     )
                                     Text(
-                                        text = if (postGranted) "Permitido (Android 13+)" else "Permissão necessária para alertas",
+                                        text = stringResource(
+                                            if (postGranted) {
+                                                R.string.settings_post_notifications_granted
+                                            } else {
+                                                R.string.settings_post_notifications_needed
+                                            }
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (postGranted) MerakiTextSecondary else MerakiAlertWarning
                                     )
@@ -501,7 +586,10 @@ fun SettingsScreen(
                                             postPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         }
                                     ) {
-                                        Text("Permitir", color = MerakiAcidLime)
+                                        Text(
+                                            text = stringResource(R.string.settings_post_notifications_allow),
+                                            color = MerakiAcidLime
+                                        )
                                     }
                                 }
                             }
@@ -512,10 +600,22 @@ fun SettingsScreen(
                             color = MerakiBorder
                         )
 
+                        val monitoredSummary = if (uiState.customPackagesCount > 0) {
+                            stringResource(
+                                R.string.settings_monitored_apps_summary_with_custom,
+                                uiState.activeBanksCount,
+                                uiState.customPackagesCount
+                            )
+                        } else {
+                            stringResource(
+                                R.string.settings_monitored_apps_summary_basic,
+                                uiState.activeBanksCount
+                            )
+                        }
                         SettingsActionRow(
                             icon = Icons.Rounded.Notifications,
-                            title = "Apps monitorados (Whitelist)",
-                            subtitle = uiState.monitoredAppsSummary,
+                            title = stringResource(R.string.settings_monitored_apps_title),
+                            subtitle = monitoredSummary,
                             onClick = { viewModel.openSheet(SettingsSheet.MANAGE_MONITORED_APPS) }
                         )
 
@@ -525,8 +625,8 @@ fun SettingsScreen(
                         )
 
                         SettingsSwitchRow(
-                            title = "Ativar alertas de orçamento",
-                            subtitle = "Avisa quando categorias de gasto atingem o limiar ou 100%",
+                            title = stringResource(R.string.settings_alerts_enabled_title),
+                            subtitle = stringResource(R.string.settings_alerts_enabled_subtitle),
                             checked = uiState.settings.alertsEnabled,
                             onCheckedChange = viewModel::setAlertsEnabled
                         )
@@ -534,7 +634,7 @@ fun SettingsScreen(
                         if (uiState.settings.alertsEnabled) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Limiar de aviso prévio",
+                                text = stringResource(R.string.settings_warning_threshold_title),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiTextSecondary
                             )
@@ -565,7 +665,7 @@ fun SettingsScreen(
 
                 // Seção 5 — Regras de Auto-Aprendizado
                 item {
-                    SettingsSectionTitle("Regras de Auto-Aprendizado")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_rules))
                 }
 
                 item {
@@ -573,8 +673,8 @@ fun SettingsScreen(
                         val rulesCount = uiState.keywordRules.size
                         SettingsActionRow(
                             icon = Icons.Rounded.AutoAwesome,
-                            title = "Palavras-chave salvas ($rulesCount regras)",
-                            subtitle = "Gerencie termos aprendidos ou adicione novos",
+                            title = stringResource(R.string.settings_keywords_title, rulesCount),
+                            subtitle = stringResource(R.string.settings_keywords_subtitle),
                             onClick = { viewModel.openSheet(SettingsSheet.MANAGE_KEYWORDS) }
                         )
                     }
@@ -582,15 +682,15 @@ fun SettingsScreen(
 
                 // Seção 6 — Dados & Backup (100% Offline)
                 item {
-                    SettingsSectionTitle("Dados & Backup (100% Offline)")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_backup))
                 }
 
                 item {
                     MerakiCard(contentPadding = PaddingValues(16.dp)) {
                         SettingsActionRow(
                             icon = Icons.Rounded.Download,
-                            title = "Exportar Backup",
-                            subtitle = "Backup criptografado AES-256-GCM ou JSON padrão",
+                            title = stringResource(R.string.settings_export_backup_title),
+                            subtitle = stringResource(R.string.settings_export_backup_subtitle),
                             onClick = {
                                 if (!uiState.isBusyBackup) {
                                     viewModel.openSheet(SettingsSheet.EXPORT_BACKUP_CHOOSER)
@@ -603,8 +703,8 @@ fun SettingsScreen(
                         )
                         SettingsActionRow(
                             icon = Icons.Rounded.Restore,
-                            title = "Restaurar Backup (.json)",
-                            subtitle = "Substitui os dados atuais a partir de um backup",
+                            title = stringResource(R.string.settings_restore_backup_title),
+                            subtitle = stringResource(R.string.settings_restore_backup_subtitle),
                             onClick = {
                                 if (!uiState.isBusyBackup) {
                                     appLockManager.suppressNextBackgroundLock()
@@ -620,8 +720,8 @@ fun SettingsScreen(
                         )
                         SettingsActionRow(
                             icon = Icons.Rounded.TableChart,
-                            title = "Exportar Extrato do Mês (.csv)",
-                            subtitle = "Planilha compatível com Excel em Português",
+                            title = stringResource(R.string.settings_export_csv_title),
+                            subtitle = stringResource(R.string.settings_export_csv_subtitle),
                             onClick = {
                                 if (!uiState.isBusyBackup) {
                                     appLockManager.suppressNextBackgroundLock()
@@ -635,8 +735,8 @@ fun SettingsScreen(
                         )
                         SettingsActionRow(
                             icon = Icons.Rounded.PictureAsPdf,
-                            title = "Exportar Relatório Mensal (.pdf)",
-                            subtitle = "Resumo executivo, categorias e extrato paginado em A4",
+                            title = stringResource(R.string.settings_export_pdf_title),
+                            subtitle = stringResource(R.string.settings_export_pdf_subtitle),
                             onClick = {
                                 if (!uiState.isBusyBackup) {
                                     appLockManager.suppressNextBackgroundLock()
@@ -649,15 +749,15 @@ fun SettingsScreen(
 
                 // Seção 7 — Diagnóstico & Testes
                 item {
-                    SettingsSectionTitle("Diagnóstico & Testes")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_diagnostics))
                 }
 
                 item {
                     MerakiCard(contentPadding = PaddingValues(16.dp)) {
                         SettingsActionRow(
                             icon = Icons.Rounded.Science,
-                            title = "Testar captura (Simulador)",
-                            subtitle = "Simule notificações de bancos brasileiros no motor local",
+                            title = stringResource(R.string.settings_simulator_title),
+                            subtitle = stringResource(R.string.settings_simulator_subtitle),
                             onClick = { viewModel.openSheet(SettingsSheet.SIMULATE_NOTIFICATION) }
                         )
                         HorizontalDivider(
@@ -665,13 +765,16 @@ fun SettingsScreen(
                             color = MerakiBorder
                         )
                         val diagSubtitle = if (uiState.settings.diagnosticsCaptureEnabled) {
-                            "Ativo · ${uiState.diagnosticEvents.size} evento(s) em memória RAM"
+                            stringResource(
+                                R.string.settings_diagnostics_active_summary,
+                                uiState.diagnosticEvents.size
+                            )
                         } else {
-                            "Desativado (opt-in · nada é salvo em disco)"
+                            stringResource(R.string.settings_diagnostics_inactive_summary)
                         }
                         SettingsActionRow(
                             icon = Icons.Rounded.BugReport,
-                            title = "Diagnóstico de captura (Local / RAM)",
+                            title = stringResource(R.string.settings_diagnostics_title),
                             subtitle = diagSubtitle,
                             onClick = { viewModel.openSheet(SettingsSheet.NOTIFICATION_DIAGNOSTICS) }
                         )
@@ -680,7 +783,7 @@ fun SettingsScreen(
 
                 // Seção 8 — Sobre
                 item {
-                    SettingsSectionTitle("Sobre")
+                    SettingsSectionTitle(stringResource(R.string.settings_section_about))
                 }
 
                 item {
@@ -698,12 +801,12 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Meraki Finance",
+                                        text = stringResource(R.string.app_name),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MerakiTextPrimary
                                     )
                                     Text(
-                                        text = "Open Source",
+                                        text = stringResource(R.string.common_open_source),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MerakiTextSecondary
                                     )
@@ -723,9 +826,15 @@ fun SettingsScreen(
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Open Source · 100% local e offline. Seus dados financeiros nunca saem deste dispositivo.",
+                            text = stringResource(R.string.settings_about_description),
                             style = MaterialTheme.typography.bodySmall,
                             color = MerakiTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_about_privacy_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MerakiAcidLime
                         )
                     }
                 }
@@ -765,8 +874,20 @@ fun SettingsScreen(
         SettingsSheet.EDIT_INCOME -> {
             EditIncomeSheet(
                 initialSources = uiState.incomeSources,
+                initialCycleMode = uiState.settings.billingCycleMode,
                 initialCycleStartDay = uiState.settings.billingCycleStartDay,
+                initialCycleBusinessDay = uiState.settings.billingCycleBusinessDay,
+                currency = uiState.settings.currency,
+                today = uiState.currentDate,
                 onSave = viewModel::saveIncomeAndCycle,
+                onDismiss = viewModel::closeSheet
+            )
+        }
+
+        SettingsSheet.SELECT_CURRENCY -> {
+            CurrencySelectorSheet(
+                selectedCurrency = uiState.settings.currency,
+                onSelectCurrency = viewModel::setCurrency,
                 onDismiss = viewModel::closeSheet
             )
         }
@@ -775,6 +896,7 @@ fun SettingsScreen(
             EditBudgetPercentagesSheet(
                 categoriesWithSubcategories = uiState.categoriesWithSubcategories,
                 totalIncomeCents = uiState.totalIncomeCents,
+                currency = uiState.settings.currency,
                 onSave = viewModel::saveBudgetPercentages,
                 onDismiss = viewModel::closeSheet
             )
@@ -813,6 +935,7 @@ fun SettingsScreen(
                 expenses = uiState.recurringExpenses,
                 categoriesWithSubcategories = uiState.categoriesWithSubcategories,
                 hideValues = uiState.settings.hideValues,
+                currency = uiState.settings.currency,
                 onSaveExpense = viewModel::saveRecurringExpense,
                 onToggleActive = viewModel::toggleRecurringExpenseActive,
                 onDeleteExpense = viewModel::deleteRecurringExpense,
@@ -822,18 +945,20 @@ fun SettingsScreen(
         }
 
         SettingsSheet.NOTIFICATION_DIAGNOSTICS -> {
+            val clipboardLabel = stringResource(R.string.diagnostics_clipboard_label)
             NotificationDiagnosticsSheet(
                 captureEnabled = uiState.settings.diagnosticsCaptureEnabled,
                 events = uiState.diagnosticEvents,
                 hideValues = uiState.settings.hideValues,
+                currency = uiState.settings.currency,
                 onToggleCapture = viewModel::setDiagnosticsCaptureEnabled,
                 onCopyReport = {
                     val report = viewModel.buildDiagnosticsReport()
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(
-                        ClipData.newPlainText("Meraki Finance Diagnóstico", report)
+                        ClipData.newPlainText(clipboardLabel, report)
                     )
-                    viewModel.showInfo("Relatório anonimizado copiado.")
+                    viewModel.showInfo(UiText.StringResource(R.string.diagnostics_copied_msg))
                 },
                 onClearEvents = viewModel::clearDiagnostics,
                 onDismiss = viewModel::closeSheet
@@ -868,7 +993,7 @@ fun SettingsScreen(
         SettingsSheet.RESTORE_ENCRYPTED_PASSWORD -> {
             RestoreEncryptedPasswordDialog(
                 isBusy = uiState.isBusyBackup,
-                errorMessage = uiState.encryptedRestoreError,
+                errorMessage = uiState.encryptedRestoreError?.asString(),
                 onConfirmPassword = viewModel::confirmEncryptedRestore,
                 onDismiss = viewModel::cancelRestore
             )
@@ -885,26 +1010,50 @@ fun SettingsScreen(
             textContentColor = MerakiTextSecondary,
             title = {
                 Text(
-                    text = "Restaurar backup?",
+                    text = stringResource(R.string.settings_restore_confirm_title),
                     style = MaterialTheme.typography.titleLarge
                 )
             },
             text = {
                 Text(
-                    text = "Todos os dados atuais (rendas, categorias, regras e lançamentos) serão substituídos pelo conteúdo do arquivo selecionado.",
+                    text = stringResource(R.string.settings_restore_confirm_message),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
                 TextButton(onClick = viewModel::confirmRestore) {
-                    Text("Restaurar", color = MerakiAcidLime)
+                    Text(stringResource(R.string.settings_restore_confirm_cta), color = MerakiAcidLime)
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelRestore) {
-                    Text("Cancelar", color = MerakiTextSecondary)
+                    Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
                 }
             }
+        )
+    }
+
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            selectedLanguage = currentLanguage,
+            onSelectLanguage = { selected ->
+                AppLanguageManager.setLanguage(context, selected)
+                showLanguageDialog = false
+            },
+            onDismiss = { showLanguageDialog = false }
+        )
+    }
+
+    if (showNotificationDisclosure) {
+        NotificationPermissionDisclosureDialog(
+            onConfirmContinue = {
+                showNotificationDisclosure = false
+                appLockManager.suppressNextBackgroundLock()
+                val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            },
+            onDismiss = { showNotificationDisclosure = false }
         )
     }
 }
@@ -1000,6 +1149,101 @@ private fun SettingsActionRow(
                 contentDescription = null,
                 tint = MerakiTextSecondary
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CurrencySelectorSheet(
+    selectedCurrency: SupportedCurrency,
+    onSelectCurrency: (SupportedCurrency) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MerakiSurface,
+        contentColor = MerakiTextPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.currency_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MerakiTextPrimary
+            )
+            Text(
+                text = stringResource(R.string.settings_currency_sheet_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MerakiTextSecondary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+
+            SupportedCurrency.entries.forEach { currency ->
+                val isSelected = currency == selectedCurrency
+                Surface(
+                    onClick = { onSelectCurrency(currency) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) MerakiAcidLime.copy(alpha = 0.14f) else MerakiSurfaceElevated,
+                    border = BorderStroke(1.dp, if (isSelected) MerakiAcidLime else MerakiBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isSelected) MerakiAcidLime else MerakiSurface
+                            ) {
+                                Text(
+                                    text = currency.symbol,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isSelected) MerakiOnAcidLime else MerakiAcidLime,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = stringResource(currency.labelRes()),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MerakiTextPrimary
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.settings_currency_example_format,
+                                        currency.code,
+                                        CurrencyFormatter.formatCents(125_000L, currency)
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MerakiTextSecondary
+                                )
+                            }
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = stringResource(R.string.common_selected),
+                                tint = MerakiAcidLime,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

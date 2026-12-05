@@ -4,10 +4,14 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.R
 import com.meraki.financas.data.report.MonthlyPdfReportGenerator
 import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.usecase.BuildMonthlyPdfReportDataUseCase
 import com.meraki.financas.domain.usecase.ObserveAnalyticsUseCase
+import com.meraki.financas.domain.util.CurrentDateProvider
+import com.meraki.financas.ui.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -30,7 +34,9 @@ class AnalyticsViewModel(
     private val budgetRepository: BudgetRepository,
     private val buildMonthlyPdfReportDataUseCase: BuildMonthlyPdfReportDataUseCase,
     private val monthlyPdfReportGenerator: MonthlyPdfReportGenerator,
-    private val dateProvider: () -> LocalDate = { LocalDate.now() }
+    private val dateProvider: () -> LocalDate = { LocalDate.now() },
+    private val currentDateProvider: CurrentDateProvider = CurrentDateProvider(),
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) : ViewModel() {
 
     private val monthOffset = MutableStateFlow(0)
@@ -43,9 +49,8 @@ class AnalyticsViewModel(
 
     val uiState: StateFlow<AnalyticsUiState> = monthOffset
         .flatMapLatest { offset ->
-            val referenceDate = dateProvider().plusMonths(offset.toLong())
             combine(
-                observeAnalyticsUseCase(referenceDate),
+                observeAnalyticsUseCase.observeForOffset(offset),
                 budgetRepository.settingsFlow,
                 selectedHistoryIndex,
                 selectedBreakdownTab,
@@ -62,6 +67,7 @@ class AnalyticsViewModel(
                     selectedHistoryIndex = safeIndex,
                     selectedBreakdownTab = tab,
                     hideValues = settings.hideValues,
+                    currency = settings.currency,
                     isExportingPdf = exportingPdf
                 )
             }
@@ -90,13 +96,20 @@ class AnalyticsViewModel(
         selectedBreakdownTab.value = tab
     }
 
+    private class PdfDestinationOpenException : IllegalStateException()
+
     fun suggestedPdfFileName(): String {
+        val prefix = if (AppLanguage.isPortuguese(localeProvider())) {
+            "meraki-finance-relatorio"
+        } else {
+            "meraki-finance-report"
+        }
         val currentKey = uiState.value.overview?.monthlyOverview?.period?.cycleKey
         if (!currentKey.isNullOrBlank()) {
-            return "meraki-finance-relatorio-$currentKey.pdf"
+            return "$prefix-$currentKey.pdf"
         }
-        val ref = dateProvider().plusMonths(monthOffset.value.toLong())
-        return "meraki-finance-relatorio-%04d-%02d.pdf".format(Locale.US, ref.year, ref.monthValue)
+        val ref = currentDateProvider.today().plusMonths(monthOffset.value.toLong())
+        return "$prefix-%04d-%02d.pdf".format(Locale.US, ref.year, ref.monthValue)
     }
 
     fun exportSelectedCyclePdfToUri(uri: Uri, contentResolver: ContentResolver) {
@@ -104,26 +117,34 @@ class AnalyticsViewModel(
         viewModelScope.launch {
             isExportingPdf.value = true
             runCatching {
-                val referenceDate = dateProvider().plusMonths(monthOffset.value.toLong())
                 val reportData = withContext(Dispatchers.IO) {
-                    buildMonthlyPdfReportDataUseCase(referenceDate)
+                    buildMonthlyPdfReportDataUseCase.invokeForOffset(monthOffset.value)
                 }
                 withContext(Dispatchers.IO) {
-                    contentResolver.openOutputStream(uri)?.use { stream ->
-                        monthlyPdfReportGenerator.generate(reportData, stream)
-                    } ?: error("Não foi possível abrir o arquivo PDF de destino.")
+                    val stream = contentResolver.openOutputStream(uri)
+                        ?: throw PdfDestinationOpenException()
+                    stream.use { output ->
+                        monthlyPdfReportGenerator.generate(reportData, output)
+                    }
                 }
             }.onSuccess {
                 isExportingPdf.value = false
-                _events.send(AnalyticsEvent.ShowSnackbar("Relatório PDF exportado com sucesso."))
-            }.onFailure { error ->
-                isExportingPdf.value = false
                 _events.send(
                     AnalyticsEvent.ShowSnackbar(
-                        message = error.message ?: "Erro ao exportar relatório PDF.",
-                        isError = true
+                        UiText.StringResource(R.string.analytics_pdf_exported)
                     )
                 )
+            }.onFailure { error ->
+                isExportingPdf.value = false
+                val msg = when {
+                    error is PdfDestinationOpenException ->
+                        UiText.StringResource(R.string.analytics_pdf_open_error)
+                    !error.message.isNullOrBlank() ->
+                        UiText.DynamicString(error.message!!)
+                    else ->
+                        UiText.StringResource(R.string.analytics_pdf_export_error)
+                }
+                _events.send(AnalyticsEvent.ShowSnackbar(message = msg, isError = true))
             }
         }
     }

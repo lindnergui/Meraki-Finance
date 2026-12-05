@@ -53,7 +53,8 @@ class MerakiNotificationListener : NotificationListenerService(), KoinComponent 
                     notificationHelper.notifyPendingTransaction(
                         transactionId = result.transactionId,
                         merchantName = result.merchantName,
-                        amountCents = result.amountCents
+                        amountCents = result.amountCents,
+                        currency = result.currency
                     )
                     widgetUpdater.requestUpdateAll()
                 }

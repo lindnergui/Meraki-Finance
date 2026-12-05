@@ -27,20 +27,23 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.meraki.financas.R
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.ui.util.AppLanguageManager
 
 class MerakiBudgetWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val localizedContext = AppLanguageManager.localizedContext(context)
         val provider = WidgetDataProvider.resolveOrNull()
         val state = runCatching { provider?.loadSnapshot() }.getOrNull()
             ?: MerakiWidgetState(isConfigured = false)
 
         provideContent {
             MerakiBudgetWidgetContent(
-                context = context,
+                context = localizedContext,
                 state = state
             )
         }
@@ -70,7 +73,7 @@ private fun MerakiBudgetWidgetContent(
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Text(
-                    text = "meraki finance",
+                    text = context.getString(R.string.widget_brand_full),
                     style = TextStyle(
                         color = ColorProvider(MerakiWidgetColors.AcidLime),
                         fontSize = 14.sp,
@@ -79,7 +82,7 @@ private fun MerakiBudgetWidgetContent(
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 Text(
-                    text = "Toque para configurar sua renda e categorias no aplicativo.",
+                    text = context.getString(R.string.widget_setup_prompt_full),
                     style = TextStyle(
                         color = ColorProvider(MerakiWidgetColors.TextSecondary),
                         fontSize = 12.sp
@@ -103,7 +106,7 @@ private fun MerakiBudgetWidgetContent(
                 ) {
                     Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
-                            text = "Saldo disponível · ${state.cycleLabel}",
+                            text = context.getString(R.string.widget_available_cycle, state.cycleLabel),
                             style = TextStyle(
                                 color = ColorProvider(MerakiWidgetColors.TextSecondary),
                                 fontSize = 11.sp
@@ -111,7 +114,7 @@ private fun MerakiBudgetWidgetContent(
                             maxLines = 1
                         )
                         Text(
-                            text = CurrencyFormatter.formatOrMask(state.remainingCents, state.hideValues),
+                            text = CurrencyFormatter.formatOrMask(state.remainingCents, state.hideValues, state.currency),
                             style = TextStyle(
                                 color = ColorProvider(balanceColor),
                                 fontSize = 20.sp,
@@ -175,7 +178,7 @@ private fun MerakiBudgetWidgetContent(
                             )
                             Spacer(modifier = GlanceModifier.width(6.dp))
                             Text(
-                                text = "${CurrencyFormatter.formatOrMask(category.spentCents, state.hideValues)} / ${CurrencyFormatter.formatOrMask(category.allocatedCents, state.hideValues)}",
+                                text = "${CurrencyFormatter.formatOrMask(category.spentCents, state.hideValues, state.currency)} / ${CurrencyFormatter.formatOrMask(category.allocatedCents, state.hideValues, state.currency)}",
                                 style = TextStyle(
                                     color = ColorProvider(MerakiWidgetColors.TextSecondary),
                                     fontSize = 11.sp
@@ -213,9 +216,9 @@ private fun MerakiBudgetWidgetContent(
                     ) {
                         Text(
                             text = if (state.pendingCount == 1) {
-                                "1 gasto pendente para categorizar"
+                                context.getString(R.string.widget_pending_full_one)
                             } else {
-                                "${state.pendingCount} gastos pendentes para categorizar"
+                                context.getString(R.string.widget_pending_full_many, state.pendingCount)
                             },
                             style = TextStyle(
                                 color = ColorProvider(MerakiWidgetColors.AcidLime),

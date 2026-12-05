@@ -1,1 +1,1 @@
-Controle de gastos 100% offline com leitura de notificações bancárias.
+Orçamento 100% offline e open-source com captura bancária e multi-moeda.

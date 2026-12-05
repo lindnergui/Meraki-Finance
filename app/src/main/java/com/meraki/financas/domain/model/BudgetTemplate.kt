@@ -3,6 +3,8 @@ package com.meraki.financas.domain.model
 /**
  * Definição de uma categoria dentro de um modelo pré-configurado de orçamento.
  */
+import java.util.Locale
+
 data class BudgetTemplateCategory(
     val name: String,
     val percentage: Int,
@@ -190,6 +192,190 @@ object BudgetTemplates {
         RESERVE_FOCUS
     )
 
-    fun findById(id: String): BudgetTemplate =
-        ALL.firstOrNull { it.id == id } ?: MERAKI_DEFAULT
+    fun allForLocale(locale: Locale = Locale.getDefault()): List<BudgetTemplate> =
+        if (AppLanguage.isPortuguese(locale)) {
+            ALL
+        } else {
+            ALL_EN
+        }
+
+    fun defaultTemplate(locale: Locale = Locale.getDefault()): BudgetTemplate =
+        if (AppLanguage.isPortuguese(locale)) {
+            MERAKI_DEFAULT
+        } else {
+            MERAKI_DEFAULT_EN
+        }
+
+    fun findById(
+        id: String,
+        locale: Locale = Locale.getDefault()
+    ): BudgetTemplate {
+        val candidates = allForLocale(locale)
+        return candidates.firstOrNull { it.id == id } ?: defaultTemplate(locale)
+    }
+
+    val MERAKI_DEFAULT_EN = BudgetTemplate(
+        id = "meraki_default",
+        shortLabel = "Meraki",
+        title = "Meraki Default (9/9/32/50)",
+        description = "Original Meraki structure keeping fixed costs lean with priority on goals and financial freedom.",
+        categories = listOf(
+            BudgetTemplateCategory(
+                name = "Fixed Costs",
+                percentage = 9,
+                type = CategoryType.EXPENSE,
+                iconKey = "home",
+                colorHex = null,
+                subcategories = listOf(
+                    "Rent",
+                    "Education",
+                    "Taxes",
+                    "Essential Groceries",
+                    "Health Insurance",
+                    "Everyday Clothing",
+                    "Life Insurance",
+                    "Transit",
+                    "Other"
+                )
+            ),
+            BudgetTemplateCategory(
+                name = "Comfort",
+                percentage = 9,
+                type = CategoryType.EXPENSE,
+                iconKey = "weekend",
+                colorHex = null,
+                subcategories = listOf(
+                    "Cleaning Help",
+                    "Subscriptions",
+                    "Discretionary Groceries",
+                    "Dining & Leisure",
+                    "Travel",
+                    "Shopping",
+                    "Other"
+                )
+            ),
+            BudgetTemplateCategory(
+                name = "Goals",
+                percentage = 32,
+                type = CategoryType.GOAL,
+                iconKey = "flag",
+                colorHex = null,
+                subcategories = listOf("Investments for Life Goals")
+            ),
+            BudgetTemplateCategory(
+                name = "Financial Freedom",
+                percentage = 50,
+                type = CategoryType.GOAL,
+                iconKey = "trending_up",
+                colorHex = null,
+                subcategories = listOf("Financial Freedom Investments")
+            )
+        )
+    )
+
+    val CLASSIC_50_30_20_EN = BudgetTemplate(
+        id = "classic_50_30_20",
+        shortLabel = "50/30/20",
+        title = "Classic 50 / 30 / 20",
+        description = "Balanced split across essentials, lifestyle, and long-term reserves.",
+        categories = listOf(
+            BudgetTemplateCategory(
+                name = "Essentials",
+                percentage = 50,
+                type = CategoryType.EXPENSE,
+                iconKey = "home",
+                colorHex = "#8FA842",
+                subcategories = listOf(
+                    "Housing",
+                    "Groceries",
+                    "Transit",
+                    "Healthcare",
+                    "Utility Bills",
+                    "Other"
+                )
+            ),
+            BudgetTemplateCategory(
+                name = "Lifestyle",
+                percentage = 30,
+                type = CategoryType.EXPENSE,
+                iconKey = "weekend",
+                colorHex = "#F5B841",
+                subcategories = listOf(
+                    "Dining Out",
+                    "Leisure",
+                    "Subscriptions",
+                    "Shopping",
+                    "Travel",
+                    "Other"
+                )
+            ),
+            BudgetTemplateCategory(
+                name = "Savings & Investing",
+                percentage = 20,
+                type = CategoryType.GOAL,
+                iconKey = "savings",
+                colorHex = "#D9FF66",
+                subcategories = listOf(
+                    "Emergency Fund",
+                    "Investments",
+                    "Long-Term Goals"
+                )
+            )
+        )
+    )
+
+    val RESERVE_FOCUS_EN = BudgetTemplate(
+        id = "reserve_focus",
+        shortLabel = "55/15/30",
+        title = "Savings Focus (55/15/30)",
+        description = "Accelerates savings and debt payoff while keeping essentials covered and discretionary spend controlled.",
+        categories = listOf(
+            BudgetTemplateCategory(
+                name = "Essential Costs",
+                percentage = 55,
+                type = CategoryType.EXPENSE,
+                iconKey = "home",
+                colorHex = "#4DD0E1",
+                subcategories = listOf(
+                    "Housing",
+                    "Basic Groceries",
+                    "Transit",
+                    "Healthcare",
+                    "Education",
+                    "Other"
+                )
+            ),
+            BudgetTemplateCategory(
+                name = "Leisure & Extras",
+                percentage = 15,
+                type = CategoryType.EXPENSE,
+                iconKey = "shopping_bag",
+                colorHex = "#A78BFA",
+                subcategories = listOf(
+                    "Leisure",
+                    "Subscriptions",
+                    "Shopping",
+                    "Other"
+                )
+            ),
+            BudgetTemplateCategory(
+                name = "Reserve & Debt Payoff",
+                percentage = 30,
+                type = CategoryType.GOAL,
+                iconKey = "trending_up",
+                colorHex = "#D9FF66",
+                subcategories = listOf(
+                    "Safety Reserve",
+                    "Debt Payoff",
+                    "Investments"
+                )
+            )
+        )
+    )
+
+    val ALL_EN: List<BudgetTemplate> = listOf(
+        MERAKI_DEFAULT_EN,
+        CLASSIC_50_30_20_EN,
+        RESERVE_FOCUS_EN
+    )
 }

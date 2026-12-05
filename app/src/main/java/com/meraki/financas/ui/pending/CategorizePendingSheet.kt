@@ -47,10 +47,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.domain.util.InstallmentCalculator
@@ -65,12 +68,15 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.findFallbackSubcategoryId
+import com.meraki.financas.ui.util.labelRes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategorizePendingSheet(
     item: PendingTransactionItem,
     hideValues: Boolean = false,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     categoriesWithSubcategories: List<CategoryWithSubcategories>,
     onConfirm: (
         categoryId: Long,
@@ -111,9 +117,7 @@ fun CategorizePendingSheet(
     }
 
     LaunchedEffect(selectedCategoryGroup?.category?.id) {
-        selectedSubcategoryId = sortedSubcategories
-            .firstOrNull { it.name.equals("Outros", ignoreCase = true) }?.id
-            ?: sortedSubcategories.firstOrNull()?.id
+        selectedSubcategoryId = sortedSubcategories.findFallbackSubcategoryId()
     }
 
     var saveAsRule by remember(item.transaction.id) { mutableStateOf(true) }
@@ -168,7 +172,7 @@ fun CategorizePendingSheet(
                     )
                 }
                 Text(
-                    text = CurrencyFormatter.formatOrMask(item.transaction.amountCents, hideValues),
+                    text = CurrencyFormatter.formatOrMask(item.transaction.amountCents, hideValues, currency),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MerakiAcidLime
                 )
@@ -176,7 +180,7 @@ fun CategorizePendingSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Categoria",
+                    text = stringResource(R.string.common_category),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -203,7 +207,7 @@ fun CategorizePendingSheet(
             if (sortedSubcategories.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Subcategoria",
+                        text = stringResource(R.string.common_subcategory),
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiTextSecondary
                     )
@@ -244,12 +248,12 @@ fun CategorizePendingSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Sempre categorizar automaticamente",
+                                text = stringResource(R.string.categorize_always_auto_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MerakiTextPrimary
                             )
                             Text(
-                                text = "Aprender palavra-chave para futuras notificações",
+                                text = stringResource(R.string.categorize_always_auto_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MerakiTextSecondary
                             )
@@ -274,12 +278,12 @@ fun CategorizePendingSheet(
                             onValueChange = { keyword = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("Palavra-chave") },
+                            label = { Text(stringResource(R.string.categorize_keyword_label)) },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { clearKeyboard() }),
                             supportingText = {
                                 Text(
-                                    text = "Notificações futuras contendo este termo cairão direto nesta categoria.",
+                                    text = stringResource(R.string.categorize_keyword_hint),
                                     color = MerakiTextSecondary
                                 )
                             },
@@ -303,7 +307,7 @@ fun CategorizePendingSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Aplicar também a pendentes parecidos",
+                                text = stringResource(R.string.categorize_apply_similar_title),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MerakiTextPrimary,
                                 modifier = Modifier.weight(1f)
@@ -342,15 +346,18 @@ fun CategorizePendingSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Compra parcelada (Nx)",
+                                text = stringResource(R.string.add_tx_installments_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MerakiTextPrimary
                             )
                             Text(
                                 text = if (item.detectedInstallments != null) {
-                                    "Detectado parcelamento em ${item.detectedInstallments}x na notificação"
+                                    stringResource(
+                                        R.string.categorize_installments_detected,
+                                        item.detectedInstallments
+                                    )
                                 } else {
-                                    "Projeta automaticamente as próximas parcelas nos ciclos futuros"
+                                    stringResource(R.string.categorize_installments_projection)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MerakiTextSecondary
@@ -377,7 +384,7 @@ fun CategorizePendingSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Parcelas",
+                                text = stringResource(R.string.categorize_installments_label),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiTextSecondary
                             )
@@ -393,7 +400,12 @@ fun CategorizePendingSheet(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.Remove, contentDescription = "Menos parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Rounded.Remove,
+                                            contentDescription = stringResource(R.string.categorize_fewer_installments),
+                                            tint = MerakiTextPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                                 Text(
@@ -413,7 +425,12 @@ fun CategorizePendingSheet(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.Add, contentDescription = "Mais parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Rounded.Add,
+                                            contentDescription = stringResource(R.string.categorize_more_installments),
+                                            tint = MerakiTextPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }
@@ -422,7 +439,7 @@ fun CategorizePendingSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             InstallmentAmountMode.entries.forEach { mode ->
                                 PendingChoiceChip(
-                                    label = mode.labelPtBr,
+                                    label = stringResource(mode.labelRes()),
                                     isSelected = installmentMode == mode,
                                     onClick = { installmentMode = mode }
                                 )
@@ -440,7 +457,12 @@ fun CategorizePendingSheet(
                         val firstSlice = previewPlan.first().amountCents
                         val totalPlanned = previewPlan.sumOf { it.amountCents }
                         Text(
-                            text = "${installmentCount}x de ${CurrencyFormatter.formatOrMask(firstSlice, hideValues)} · Total: ${CurrencyFormatter.formatOrMask(totalPlanned, hideValues)}",
+                            text = stringResource(
+                                R.string.categorize_installment_preview,
+                                installmentCount,
+                                CurrencyFormatter.formatOrMask(firstSlice, hideValues, currency),
+                                CurrencyFormatter.formatOrMask(totalPlanned, hideValues, currency)
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MerakiAcidLime
                         )
@@ -452,7 +474,7 @@ fun CategorizePendingSheet(
                 (!saveAsRule || keyword.isNotBlank())
 
             MerakiPillButton(
-                text = "Confirmar e salvar",
+                text = stringResource(R.string.categorize_confirm_save),
                 enabled = canConfirm,
                 onClick = {
                     val catId = selectedCategoryGroup?.category?.id ?: return@MerakiPillButton
@@ -471,7 +493,7 @@ fun CategorizePendingSheet(
             )
 
             MerakiPillButton(
-                text = "Dividir gasto (Split)",
+                text = stringResource(R.string.categorize_split_cta),
                 variant = MerakiButtonVariant.Secondary,
                 leadingIcon = Icons.AutoMirrored.Rounded.CallSplit,
                 onClick = {

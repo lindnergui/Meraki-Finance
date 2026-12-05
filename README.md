@@ -1,82 +1,63 @@
 # Meraki Finance
 
-Aplicativo Android nativo de controle financeiro pessoal **100% offline e local-first**, desenvolvido em Kotlin e Jetpack Compose com visual dark minimalista de alto contraste (**Meraki Dark + Acid Lime**).
+**100% offline, local-first, open-source Android budget and expense manager.**
 
-> **Privacidade por padrão:** nenhum dado financeiro, renda ou notificação bancária sai do seu aparelho.
+Meraki Finance combines percentage-based envelope budgeting with automatic local parsing of bank and wallet notifications — with **zero `INTERNET` permission** in its manifest. Every ledger entry, category, keyword rule, and backup stays strictly on your device.
 
----
-
-## Principais Recursos
-
-- **Captura automática por notificações (20+ bancos e carteiras do Brasil):** Nubank, Itaú, Inter, C6 Bank, Banco do Brasil, Bradesco, Santander, Caixa, BTG, PicPay, Mercado Pago, Google Wallet, Samsung Wallet e outros apps configurados por você. Lê notificações bancárias localmente via `NotificationListenerService`, filtra entradas/ruídos (Pix recebido, estorno, cashback, OTP) e evita duplicatas em janela de 2 minutos.
-- **Auto-aprendizado de categorias:** gastos desconhecidos vão para a aba **Pendentes**; ao categorizar em um toque, você salva uma regra de palavra-chave para classificar os próximos automaticamente.
-- **Orçamento baseado em renda real e Ritmo do Mês:** some múltiplas fontes de entrada (Salário, Freelance, Outros), divida em categorias somando **100%** e acompanhe o marcador visual de ritmo do ciclo (`Pace Marker`) com cálculo de gasto diário livre sugerido.
-- **Widgets nativos na tela inicial (Jetpack Glance):** visualize saldo disponível, progresso por categoria, gastos pendentes e acesse `+ Novo gasto` sem abrir o app, respeitando o Modo Privacidade.
-- **Alertas de limite (80% e 100%):** notificações locais discretas para categorias de gasto (`EXPENSE`), sem alertas negativos em metas de aporte (`GOAL`).
-- **Análises nativas (Compose Canvas):** comparativo Meta vs. Realizado com Pace Marker, gráfico de rosca do mês, evolução dos últimos 6 ciclos, Parcelas Futuras e ranking por subcategoria e estabelecimento.
-- **Backup criptografado, CSV e Relatório PDF offline:** exporte backups protegidos com senha (**AES-256-GCM** + PBKDF2-HMAC-SHA256) ou `.json` padrão, extratos mensais `.csv` (UTF-8 BOM `;`) e relatórios mensais `.pdf` A4 paginados usando apenas APIs nativas do Android.
+> **Privacy commitment:** Read [PRIVACY.md](PRIVACY.md) for the complete English & Portuguese data-handling breakdown.
 
 ---
 
-## Stack Técnica
+## Key Features (`v1.0.0`)
 
-- **Linguagem:** Kotlin 2.0+ com Compose Compiler Gradle Plugin
-- **Interface:** Jetpack Compose + Material 3 + Jetpack Glance (AppWidgets nativos)
-- **SDK:** `minSdk = 26` (Android 8.0) · `targetSdk = 35` · `compileSdk = 35`
-- **Banco de Dados:** Room (SQLite) via KSP
-- **Preferências:** Jetpack DataStore (Preferences)
-- **Injeção de Dependência:** Koin (`koin-android`, `koin-androidx-compose`)
-- **Navegação & Serialização:** Navigation Compose + `kotlinx.serialization`
-
----
-
-## Instalação via GitHub Releases
-
-1. Acesse a seção **Releases** do repositório e baixe o arquivo `meraki-finance-vX.Y.Z.apk` (e opcionalmente o `SHA256SUMS.txt` para conferir a integridade).
-2. Instale o `.apk` no aparelho Android (Android 8.0 ou superior).
-3. **Importante no Android 13 ou superior (leitura de notificações):**
-   - Por ser instalado fora da Play Store, o Android bloqueia por padrão permissões sensíveis como acesso às notificações.
-   - Antes de ativar o leitor no app, abra **Configurações → Apps → Meraki Finance → menu `⋮` (canto superior direito) → Permitir configurações restritas**.
-   - Depois disso, volte ao app (Onboarding Passo 3 ou **Ajustes → Acesso às Notificações**) e ative o **Meraki Finance**.
+- **Bilingual Experience (EN + PT-BR):** English default UI and full Brazilian Portuguese (`pt-rBR`) localization, instant in-app language picker (`System default`, `English`, `Português (Brasil)`), and Android per-app language integration (`locales_config.xml`).
+- **Flexible Percentage Budgets:** Start with **Meraki Default**, **Classic 50/30/20**, or **Reserve Focus** templates — or create, reorder, customize icons/colors, and split allocations summing to 100%.
+- **Smart Salary Cycle:** Reset monthly cycles by fixed day (`1–28`), Nth weekday business day (including a 5th business day shortcut), or last business day.
+- **Multi-Currency Formatting:** Full support for **BRL (`R$`)**, **USD (`$`)**, **EUR (`€`)**, and **GBP (`£`)** across screens, Glance widgets, CSV statements, and A4 PDF reports.
+- **Opt-In Bilingual Notification Capture:** Local `NotificationListenerService` with strict user whitelist (Brazilian digital/traditional banks, digital wallets, Wise, Revolut, and custom packages), duplicate protection, `Pending` queue, and keyword auto-learning.
+- **Cycle Pace & Native Analytics:** Track daily free pace, category pace markers, budget-vs-actual bars, donut breakdowns, 6-month history charts, upcoming installment projections (`Nx`), and recurring fixed expenses.
+- **Jetpack Glance Home Widgets:** Compact balance widget (`+` quick add) and monthly budget widget, both respecting Privacy Mode (`hideValues`).
+- **Offline Security & Backups:** Optional Biometric/PIN app lock, `FLAG_SECURE` screenshot blocking, volatile RAM-only capture diagnostics, password-protected **AES-256-GCM** encrypted backups (`.enc.json`), plain JSON backups, locale-aware UTF-8 CSV exports, and paginated **A4 PDF** monthly reports via Android Storage Access Framework (SAF).
+- **100% FOSS / F-Droid Ready:** Zero proprietary libraries, zero trackers, `dependenciesInfo { includeInApk = false; includeInBundle = false }`, and Fastlane metadata in `en-US` and `pt-BR`.
 
 ---
 
-## Build Local
+## Tech Stack
 
-Pré-requisitos: **JDK 17** e **Android SDK (API 35)**.
+- **Language & UI:** Kotlin, Jetpack Compose, Material 3 (`Meraki Dark`), Navigation Compose, Jetpack Glance
+- **Architecture & DI:** MVVM + Clean Use Cases, Koin DI
+- **Local Persistence:** Room (SQLite with exported KSP schemas), Jetpack DataStore Preferences, AppCompat per-app locales
+- **Security & Cryptography:** AndroidX Biometric (`BiometricPrompt`), `FLAG_SECURE`, standard `javax.crypto` (`AES-256-GCM` + `PBKDF2WithHmacSHA256`)
+- **Testing:** JUnit 4, Kotlinx Coroutines Test, Room / Domain unit tests (100% JVM-testable)
 
-### Testes unitários e build Debug
+---
 
-```bash
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
-```
+## Build & Verify Locally
 
-No Windows PowerShell:
+Requirements: Android SDK and JDK 17.
 
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
+# Run JVM unit tests
+.\gradlew.bat testDebugUnitTest --no-daemon
+
+# Run Android Lint + Debug & Release APK builds
+.\gradlew.bat lintDebug assembleDebug assembleRelease --no-daemon
 ```
 
-### Build Release (R8 / ProGuard)
-
-```bash
-./gradlew assembleRelease
-```
-
-Para gerar um `.apk` assinado localmente, crie um arquivo `keystore.properties` na raiz (ignorado pelo Git) com:
-
-```properties
-MERAKI_KEYSTORE_PATH=caminho/para/sua-keystore.jks
-MERAKI_STORE_PASSWORD=sua_senha_keystore
-MERAKI_KEY_ALIAS=seu_alias
-MERAKI_KEY_PASSWORD=sua_senha_chave
-```
-
-Alternativamente, as mesmas 4 chaves podem ser fornecidas como variáveis de ambiente (`MERAKI_KEYSTORE_PATH`, `MERAKI_STORE_PASSWORD`, `MERAKI_KEY_ALIAS`, `MERAKI_KEY_PASSWORD`). Sem essas credenciais, o Gradle gera `app-release-unsigned.apk` sem falhar na sincronização.
+> Release APK signing reads credentials from environment variables (`MERAKI_KEYSTORE_PATH`, `MERAKI_STORE_PASSWORD`, `MERAKI_KEY_ALIAS`, `MERAKI_KEY_PASSWORD`) or an optional git-ignored `keystore.properties`. Without either, builds succeed cleanly for verification without Play Services dependencies.
 
 ---
 
-## Licença
+## Resumo em Português (`v1.0.0`)
 
-Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais detalhes.
+O **Meraki Finance** é um gerenciador de orçamento pessoal 100% offline e de código aberto. Nenhum dado financeiro sai do celular (`AndroidManifest.xml` sem permissão `INTERNET`):
+
+- **Bilíngue no app:** Alterne instantaneamente entre Inglês, Português (Brasil) ou idioma do sistema nos Ajustes ou no Onboarding.
+- **Ciclo inteligente & multi-moeda:** Reinício por dia fixo, N-ésimo dia útil ou último dia útil em **BRL, USD, EUR ou GBP**.
+- **Captura local segura:** Modal claro de transparência antes de abrir as permissões do Android, leitura estritamente por whitelist (incluindo bancos brasileiros, carteiras, Wise e Revolut), diagnóstico apenas em RAM, widgets Glance, backup criptografado **AES-256-GCM**, CSV e PDF A4.
+
+Veja [ARCHITECTURE.md](ARCHITECTURE.md) para detalhes técnicos e [PRIVACY.md](PRIVACY.md) para a política de privacidade.
+
+---
+
+Distributed under the **MIT** License. See [LICENSE](LICENSE) for details.

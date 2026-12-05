@@ -4,7 +4,9 @@ import com.meraki.financas.data.local.entity.CategoryEntity
 import com.meraki.financas.data.local.entity.SubcategoryEntity
 import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.model.TransactionStatus
 import org.junit.Assert.assertEquals
@@ -12,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.Locale
 
 class BackupSerializationTest {
 
@@ -34,7 +37,10 @@ class BackupSerializationTest {
             lockTimeoutSeconds = 60,
             blockScreenshots = true,
             customMonitoredPackages = listOf("br.com.meubanco.app"),
-            diagnosticsCaptureEnabled = true
+            diagnosticsCaptureEnabled = true,
+            currencyCode = "USD",
+            billingCycleMode = BillingCycleMode.NTH_BUSINESS_DAY.name,
+            billingCycleBusinessDay = 5
         ),
         incomeSources = listOf(
             BackupIncomeSourceDto(
@@ -140,6 +146,9 @@ class BackupSerializationTest {
         assertEquals(false, prefs.biometricLockEnabled)
         assertEquals(0, prefs.lockTimeoutSeconds)
         assertEquals(false, prefs.blockScreenshots)
+        assertEquals("BRL", prefs.currencyCode)
+        assertEquals(BillingCycleMode.FIXED_DAY.name, prefs.billingCycleMode)
+        assertEquals(5, prefs.billingCycleBusinessDay)
     }
 
     @Test
@@ -193,6 +202,8 @@ class BackupSerializationTest {
         assertEquals(false, snapshot.preferences.diagnosticsCaptureEnabled)
         assertEquals(true, snapshot.preferences.hideValues)
         assertEquals(60, snapshot.preferences.lockTimeoutSeconds)
+        assertEquals("BRL", snapshot.preferences.currencyCode)
+        assertEquals(BillingCycleMode.FIXED_DAY.name, snapshot.preferences.billingCycleMode)
     }
 
     @Test
@@ -225,6 +236,9 @@ class BackupSerializationTest {
         assertEquals(2, decoded.schemaVersion)
         assertEquals(emptyList<BackupRecurringExpenseDto>(), decoded.recurringExpenses)
         assertEquals(emptyList<String>(), decoded.preferences.customMonitoredPackages)
+        assertEquals("BRL", decoded.preferences.currencyCode)
+        assertEquals(BillingCycleMode.FIXED_DAY.name, decoded.preferences.billingCycleMode)
+        assertEquals(5, decoded.preferences.billingCycleBusinessDay)
     }
 
     @Test
@@ -242,7 +256,7 @@ class BackupSerializationTest {
     }
 
     @Test
-    fun `formatTransactionsCsv gera BOM UTF-8, separador ponto-e-virgula, R$ pt-BR e escape correto`() {
+    fun `formatTransactionsCsv gera BOM UTF-8, cabecalho dinamico por moeda, separador ponto-e-virgula e escape correto`() {
         val categories = listOf(
             CategoryEntity(1L, "Custos Fixos", 9, CategoryType.EXPENSE, "home", 0)
         )
@@ -267,22 +281,81 @@ class BackupSerializationTest {
             )
         )
 
-        val csv = BackupManager.formatTransactionsCsv(
+        val csvBrl = BackupManager.formatTransactionsCsv(
             transactions = transactions,
             categories = categories,
             subcategories = subcategories,
             zoneId = ZoneOffset.UTC
         )
 
-        assertTrue(csv.startsWith("\uFEFF"))
-        val lines = csv.removePrefix("\uFEFF").lines()
-        assertEquals(2, lines.size)
+        assertTrue(csvBrl.startsWith("\uFEFF"))
+        val brlLines = csvBrl.removePrefix("\uFEFF").lines()
+        assertEquals(2, brlLines.size)
         assertEquals(
-            "Data;Estabelecimento;Categoria;Subcategoria;Origem;Valor (R\$);Observacoes",
-            lines[0]
+            "Data;Estabelecimento;Categoria;Subcategoria;Origem;Valor (BRL);Observacoes",
+            brlLines[0]
         )
         assertEquals(
             "04/12/2026 18:30;\"Padaria \"\"Central\"\"; Matriz\";Custos Fixos;Mantimentos Básicos;Manual;R\$ 42,90;\"Pão; café\"",
+            brlLines[1]
+        )
+
+        val csvUsd = BackupManager.formatTransactionsCsv(
+            transactions = transactions,
+            categories = categories,
+            subcategories = subcategories,
+            zoneId = ZoneOffset.UTC,
+            currency = SupportedCurrency.USD
+        )
+        val usdLines = csvUsd.removePrefix("\uFEFF").lines()
+        assertEquals(
+            "Data;Estabelecimento;Categoria;Subcategoria;Origem;Valor (USD);Observacoes",
+            usdLines[0]
+        )
+        assertEquals(
+            "04/12/2026 18:30;\"Padaria \"\"Central\"\"; Matriz\";Custos Fixos;Mantimentos Básicos;Manual;\$ 42.90;\"Pão; café\"",
+            usdLines[1]
+        )
+    }
+
+    @Test
+    fun `formatTransactionsCsv generates comma delimited ISO dates and English labels for EN locale`() {
+        val timestamp = LocalDateTime.of(2026, 12, 4, 18, 30)
+            .toInstant(ZoneOffset.UTC)
+            .toEpochMilli()
+
+        val transactions = listOf(
+            TransactionEntity(
+                id = 2L,
+                amountCents = 1850L,
+                merchantName = "Corner Bakery, \"Main\"",
+                categoryId = null,
+                subcategoryId = null,
+                status = TransactionStatus.CONFIRMED,
+                origin = TransactionOrigin.NOTIFICATION,
+                timestamp = timestamp,
+                notes = "Coffee, toast"
+            )
+        )
+
+        val csvEn = BackupManager.formatTransactionsCsv(
+            transactions = transactions,
+            categories = emptyList(),
+            subcategories = emptyList(),
+            zoneId = ZoneOffset.UTC,
+            currency = SupportedCurrency.USD,
+            locale = Locale.ENGLISH
+        )
+
+        assertTrue(csvEn.startsWith("\uFEFF"))
+        val lines = csvEn.removePrefix("\uFEFF").lines()
+        assertEquals(2, lines.size)
+        assertEquals(
+            "Date,Merchant,Category,Subcategory,Origin,Amount (USD),Notes",
+            lines[0]
+        )
+        assertEquals(
+            "2026-12-04 18:30,\"Corner Bakery, \"\"Main\"\"\",Uncategorized,,Notification,\$ 18.50,\"Coffee, toast\"",
             lines[1]
         )
     }

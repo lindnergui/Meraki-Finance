@@ -1,5 +1,8 @@
 package com.meraki.financas.domain.util
 
+import com.meraki.financas.domain.model.AppLanguage
+import java.util.Locale
+
 /**
  * Formata saudações dinâmicas e iniciais de perfil do usuário para a interface local.
  */
@@ -8,15 +11,28 @@ object GreetingFormatter {
     private val whitespaceRegex = Regex("\\s+")
 
     /**
-     * Retorna `"Bom dia"`, `"Boa tarde"` ou `"Boa noite"`, adicionando `", PrimeiroNome"`
-     * quando [userName] não está em branco.
+     * Retorna `"Bom dia"`, `"Boa tarde"` ou `"Boa noite"` em PT-BR (ou equivalente em inglês),
+     * adicionando `", PrimeiroNome"` quando [userName] não está em branco.
      */
-    fun formatGreeting(hourOfDay: Int, userName: String): String {
+    fun formatGreeting(
+        hourOfDay: Int,
+        userName: String,
+        locale: Locale = Locale.getDefault()
+    ): String {
         val safeHour = ((hourOfDay % 24) + 24) % 24
-        val prefix = when (safeHour) {
-            in 5..11 -> "Bom dia"
-            in 12..17 -> "Boa tarde"
-            else -> "Boa noite"
+        val isPt = AppLanguage.isPortuguese(locale)
+        val prefix = if (isPt) {
+            when (safeHour) {
+                in 5..11 -> "Bom dia"
+                in 12..17 -> "Boa tarde"
+                else -> "Boa noite"
+            }
+        } else {
+            when (safeHour) {
+                in 5..11 -> "Good morning"
+                in 12..17 -> "Good afternoon"
+                else -> "Good evening"
+            }
         }
 
         val firstName = userName

@@ -1,5 +1,8 @@
 package com.meraki.financas.ui.settings
 
+import androidx.compose.ui.res.stringResource
+import com.meraki.financas.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -115,7 +118,7 @@ fun ManageKeywordsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Regras de Palavras-Chave",
+                    text = stringResource(R.string.keywords_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = MerakiTextPrimary
                 )
@@ -136,7 +139,9 @@ fun ManageKeywordsSheet(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (showAddForm) "Fechar" else "Nova regra",
+                            text = stringResource(
+                                if (showAddForm) R.string.common_close else R.string.keywords_new_rule
+                            ),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = if (showAddForm) MerakiTextPrimary else MerakiOnAcidLime
                         )
@@ -151,7 +156,7 @@ fun ManageKeywordsSheet(
                         onValueChange = { newKeyword = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("Palavra-chave (ex.: padaria sao joao)") },
+                        label = { Text(stringResource(R.string.keywords_input_label)) },
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MerakiSurfaceElevated,
@@ -189,7 +194,7 @@ fun ManageKeywordsSheet(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     MerakiPillButton(
-                        text = "Salvar regra",
+                        text = stringResource(R.string.keywords_save_rule),
                         enabled = newKeyword.isNotBlank() && selectedGroup != null,
                         variant = MerakiButtonVariant.Primary,
                         onClick = {
@@ -215,7 +220,7 @@ fun ManageKeywordsSheet(
                         tint = MerakiTextSecondary
                     )
                 },
-                placeholder = { Text("Buscar palavra-chave ou categoria") },
+                placeholder = { Text(stringResource(R.string.keywords_search_placeholder)) },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MerakiSurfaceElevated,
@@ -240,7 +245,7 @@ fun ManageKeywordsSheet(
                     item {
                         MerakiCard(contentPadding = PaddingValues(16.dp)) {
                             Text(
-                                text = "Nenhuma regra encontrada.",
+                                text = stringResource(R.string.keywords_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MerakiTextSecondary
                             )
@@ -279,7 +284,10 @@ fun ManageKeywordsSheet(
                                         border = BorderStroke(1.dp, MerakiBorder)
                                     ) {
                                         Text(
-                                            text = "${item.rule.matchCount} usos",
+                                            text = stringResource(
+                                                R.string.keywords_match_count,
+                                                item.rule.matchCount
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MerakiAcidLime,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -291,7 +299,7 @@ fun ManageKeywordsSheet(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Excluir regra",
+                                            contentDescription = stringResource(R.string.keywords_delete_rule_desc),
                                             tint = MerakiTextSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )

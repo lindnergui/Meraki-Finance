@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,27 +67,36 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.R
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.BankCategory
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.BudgetTemplate
 import com.meraki.financas.domain.model.BudgetTemplates
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
-import com.meraki.financas.domain.model.BankCategory
+import com.meraki.financas.ui.components.BillingCycleSelectorCard
 import com.meraki.financas.ui.components.CategoryIconMapper
+import com.meraki.financas.ui.components.CurrencyChipsRow
 import com.meraki.financas.ui.components.CurrencyInputField
+import com.meraki.financas.ui.components.LanguagePickerDialog
 import com.meraki.financas.ui.components.MerakiBackground
 import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiHighlightCard
 import com.meraki.financas.ui.components.MerakiMonogramLogo
 import com.meraki.financas.ui.components.MerakiPillButton
+import com.meraki.financas.ui.components.NotificationPermissionDisclosureDialog
 import com.meraki.financas.ui.components.UserAvatarBadge
 import com.meraki.financas.ui.components.horizontalFadingEdge
 import com.meraki.financas.ui.theme.MerakiAcidLime
@@ -94,6 +105,8 @@ import com.meraki.financas.ui.theme.MerakiAlertWarning
 import com.meraki.financas.ui.theme.MerakiBorder
 import com.meraki.financas.ui.theme.MerakiOnAcidLime
 import com.meraki.financas.ui.theme.MerakiSurface
+import com.meraki.financas.ui.util.AppLanguageManager
+import com.meraki.financas.ui.util.labelRes
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
@@ -110,6 +123,9 @@ fun OnboardingScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showNotificationDisclosure by remember { mutableStateOf(false) }
+    val currentLanguage = remember(context) { AppLanguageManager.currentLanguage(context) }
 
     fun refreshNotificationAccess() {
         val granted = NotificationManagerCompat
@@ -147,7 +163,9 @@ fun OnboardingScreen(
         ) {
             OnboardingTopProgress(
                 currentStep = uiState.currentStep,
-                onBackClick = { viewModel.previousStep() }
+                currentLanguage = currentLanguage,
+                onBackClick = { viewModel.previousStep() },
+                onLanguageClick = { showLanguageDialog = true }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -171,11 +189,14 @@ fun OnboardingScreen(
                     0 -> IncomeStepContent(
                         uiState = uiState,
                         onUserNameChange = viewModel::updateUserName,
+                        onSelectCurrency = viewModel::selectCurrency,
                         onAddSource = viewModel::addIncomeDraft,
                         onRemoveSource = viewModel::removeIncomeDraft,
                         onNameChange = viewModel::updateIncomeName,
                         onAmountChange = viewModel::updateIncomeAmount,
-                        onBillingDayChange = viewModel::updateBillingCycleStartDay
+                        onBillingModeChange = viewModel::updateBillingCycleMode,
+                        onBillingDayChange = viewModel::updateBillingCycleStartDay,
+                        onBillingBusinessDayChange = viewModel::updateBillingCycleBusinessDay
                     )
 
                     1 -> AllocationStepContent(
@@ -188,11 +209,7 @@ fun OnboardingScreen(
                     else -> NotificationPermissionStepContent(
                         uiState = uiState,
                         onToggleBankPackages = viewModel::toggleBankPackages,
-                        onOpenSettings = {
-                            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
-                        }
+                        onOpenSettings = { showNotificationDisclosure = true }
                     )
                 }
             }
@@ -200,7 +217,7 @@ fun OnboardingScreen(
             if (uiState.errorMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = uiState.errorMessage.orEmpty(),
+                    text = uiState.errorMessage?.asString().orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MerakiAlertCritical
                 )
@@ -211,7 +228,7 @@ fun OnboardingScreen(
             when (uiState.currentStep) {
                 0 -> {
                     MerakiPillButton(
-                        text = "Continuar",
+                        text = stringResource(R.string.common_continue),
                         onClick = viewModel::nextStep,
                         enabled = uiState.canProceedStep1,
                         modifier = Modifier.fillMaxWidth()
@@ -220,7 +237,7 @@ fun OnboardingScreen(
 
                 1 -> {
                     MerakiPillButton(
-                        text = "Continuar",
+                        text = stringResource(R.string.common_continue),
                         onClick = viewModel::nextStep,
                         enabled = uiState.canProceedStep2,
                         modifier = Modifier.fillMaxWidth()
@@ -229,7 +246,10 @@ fun OnboardingScreen(
 
                 else -> {
                     MerakiPillButton(
-                        text = if (uiState.isSaving) "Salvando..." else "Começar a usar",
+                        text = stringResource(
+                            if (uiState.isSaving) R.string.onboarding_finish_saving
+                            else R.string.onboarding_finish_cta
+                        ),
                         onClick = { viewModel.completeOnboarding(onOnboardingFinished) },
                         enabled = !uiState.isSaving,
                         modifier = Modifier.fillMaxWidth()
@@ -238,12 +258,37 @@ fun OnboardingScreen(
             }
         }
     }
+
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            selectedLanguage = currentLanguage,
+            onSelectLanguage = { selected ->
+                showLanguageDialog = false
+                AppLanguageManager.setLanguage(context, selected)
+            },
+            onDismiss = { showLanguageDialog = false }
+        )
+    }
+
+    if (showNotificationDisclosure) {
+        NotificationPermissionDisclosureDialog(
+            onConfirmContinue = {
+                showNotificationDisclosure = false
+                val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            },
+            onDismiss = { showNotificationDisclosure = false }
+        )
+    }
 }
 
 @Composable
 private fun OnboardingTopProgress(
     currentStep: Int,
-    onBackClick: () -> Unit
+    currentLanguage: AppLanguage,
+    onBackClick: () -> Unit,
+    onLanguageClick: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -259,7 +304,7 @@ private fun OnboardingTopProgress(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Voltar",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = MerakiTextPrimary
                         )
                     }
@@ -268,17 +313,50 @@ private fun OnboardingTopProgress(
                 MerakiMonogramLogo(modifier = Modifier.size(28.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "meraki",
+                    text = stringResource(R.string.onboarding_brand_mark),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = MerakiAcidLime
                 )
             }
 
-            Text(
-                text = "Passo ${currentStep + 1} de $TOTAL_ONBOARDING_STEPS",
-                style = MaterialTheme.typography.labelMedium,
-                color = MerakiTextSecondary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = onLanguageClick,
+                    shape = CircleShape,
+                    color = MerakiSurfaceElevated,
+                    border = BorderStroke(1.dp, MerakiBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Translate,
+                            contentDescription = stringResource(R.string.language_onboarding_content_desc),
+                            tint = MerakiAcidLime,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = currentLanguage.shortCode,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MerakiTextPrimary
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        R.string.onboarding_step_indicator,
+                        currentStep + 1,
+                        TOTAL_ONBOARDING_STEPS
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MerakiTextSecondary
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -305,11 +383,14 @@ private fun OnboardingTopProgress(
 private fun IncomeStepContent(
     uiState: OnboardingUiState,
     onUserNameChange: (String) -> Unit,
+    onSelectCurrency: (SupportedCurrency) -> Unit,
     onAddSource: () -> Unit,
     onRemoveSource: (Int) -> Unit,
     onNameChange: (Int, String) -> Unit,
     onAmountChange: (Int, Long) -> Unit,
-    onBillingDayChange: (Int) -> Unit
+    onBillingModeChange: (BillingCycleMode) -> Unit,
+    onBillingDayChange: (Int) -> Unit,
+    onBillingBusinessDayChange: (Int) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -319,13 +400,13 @@ private fun IncomeStepContent(
         item {
             Column {
                 Text(
-                    text = "Sua Renda Mensal",
+                    text = stringResource(R.string.onboarding_income_title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MerakiTextPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Some suas fontes de entrada para calcularmos os limites e metas do seu mês.",
+                    text = stringResource(R.string.onboarding_income_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MerakiTextSecondary
                 )
@@ -350,8 +431,8 @@ private fun IncomeStepContent(
                             onValueChange = onUserNameChange,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("Como você quer ser chamado?") },
-                            placeholder = { Text("Ex.: Guilherme") },
+                            label = { Text(stringResource(R.string.onboarding_name_label)) },
+                            placeholder = { Text(stringResource(R.string.onboarding_name_placeholder)) },
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MerakiSurfaceElevated,
@@ -367,7 +448,7 @@ private fun IncomeStepContent(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Opcional · salvo apenas neste celular",
+                            text = stringResource(R.string.onboarding_name_supporting),
                             style = MaterialTheme.typography.labelSmall,
                             color = MerakiTextSecondary
                         )
@@ -377,15 +458,29 @@ private fun IncomeStepContent(
         }
 
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.currency_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MerakiTextSecondary
+                )
+                CurrencyChipsRow(
+                    selectedCurrency = uiState.currency,
+                    onSelectCurrency = onSelectCurrency
+                )
+            }
+        }
+
+        item {
             MerakiHighlightCard {
                 Text(
-                    text = "TOTAL DA RENDA MENSAL",
+                    text = stringResource(R.string.onboarding_total_income_caption),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiAcidLime
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = CurrencyFormatter.formatCents(uiState.totalIncomeCents),
+                    text = CurrencyFormatter.formatCents(uiState.totalIncomeCents, uiState.currency),
                     style = MaterialTheme.typography.displayMedium,
                     color = MerakiTextPrimary
                 )
@@ -400,7 +495,7 @@ private fun IncomeStepContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Fonte de renda",
+                        text = stringResource(R.string.onboarding_income_source_label),
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiTextSecondary
                     )
@@ -411,7 +506,7 @@ private fun IncomeStepContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Remover fonte",
+                                contentDescription = stringResource(R.string.onboarding_remove_source),
                                 tint = MerakiTextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -424,7 +519,7 @@ private fun IncomeStepContent(
                     onValueChange = { onNameChange(draft.localId, it) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Nome (ex.: Salário, Freelance)") },
+                    label = { Text(stringResource(R.string.onboarding_income_name_label)) },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MerakiSurfaceElevated,
@@ -442,14 +537,15 @@ private fun IncomeStepContent(
                 CurrencyInputField(
                     amountCents = draft.amountCents,
                     onAmountCentsChange = { onAmountChange(draft.localId, it) },
-                    label = "Valor mensal"
+                    currency = uiState.currency,
+                    label = stringResource(R.string.onboarding_monthly_value_label)
                 )
             }
         }
 
         item {
             MerakiPillButton(
-                text = "Adicionar outra fonte",
+                text = stringResource(R.string.onboarding_add_income_source),
                 onClick = onAddSource,
                 variant = MerakiButtonVariant.Secondary,
                 leadingIcon = Icons.Rounded.Add,
@@ -458,50 +554,15 @@ private fun IncomeStepContent(
         }
 
         item {
-            MerakiCard(contentPadding = PaddingValues(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Início do ciclo mensal",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MerakiTextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Dia em que seu orçamento reinicia",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MerakiTextSecondary
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SmallStepIconButton(
-                            icon = Icons.Rounded.Remove,
-                            contentDescription = "Diminuir dia",
-                            enabled = uiState.billingCycleStartDay > 1,
-                            onClick = { onBillingDayChange(uiState.billingCycleStartDay - 1) }
-                        )
-                        Text(
-                            text = "Dia ${uiState.billingCycleStartDay}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MerakiAcidLime
-                        )
-                        SmallStepIconButton(
-                            icon = Icons.Rounded.Add,
-                            contentDescription = "Aumentar dia",
-                            enabled = uiState.billingCycleStartDay < 28,
-                            onClick = { onBillingDayChange(uiState.billingCycleStartDay + 1) }
-                        )
-                    }
-                }
-            }
+            BillingCycleSelectorCard(
+                mode = uiState.billingCycleMode,
+                fixedDay = uiState.billingCycleStartDay,
+                businessDay = uiState.billingCycleBusinessDay,
+                onModeChange = onBillingModeChange,
+                onFixedDayChange = onBillingDayChange,
+                onBusinessDayChange = onBillingBusinessDayChange,
+                today = uiState.currentDate
+            )
         }
     }
 }
@@ -514,6 +575,9 @@ private fun AllocationStepContent(
     onStepPercentage: (Long, Int) -> Unit
 ) {
     val isExact = uiState.totalPercentage == 100
+    val context = LocalContext.current
+    val activeLocale = remember(context) { AppLanguageManager.resolveActiveLocale(context) }
+    val localizedTemplates = remember(activeLocale) { BudgetTemplates.allForLocale(activeLocale) }
     val haptic = LocalHapticFeedback.current
     val templateListState = rememberLazyListState()
     var previousTotal by remember { mutableIntStateOf(uiState.totalPercentage) }
@@ -525,21 +589,21 @@ private fun AllocationStepContent(
     }
     val delta = uiState.percentageDelta
     val statusText = when {
-        isExact -> "Total alocado: 100%"
-        delta > 0 -> "Total alocado: ${uiState.totalPercentage}% (faltam $delta%)"
-        else -> "Total alocado: ${uiState.totalPercentage}% (sobram ${abs(delta)}%)"
+        isExact -> stringResource(R.string.onboarding_allocation_exact)
+        delta > 0 -> stringResource(R.string.onboarding_allocation_missing, uiState.totalPercentage, delta)
+        else -> stringResource(R.string.onboarding_allocation_excess, uiState.totalPercentage, abs(delta))
     }
     val statusColor = if (isExact) MerakiAcidLime else MerakiAlertCritical
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "Divisão do Orçamento",
+            text = stringResource(R.string.onboarding_budget_title),
             style = MaterialTheme.typography.headlineMedium,
             color = MerakiTextPrimary
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Ajuste os percentuais das categorias para fechar exatamente 100%.",
+            text = stringResource(R.string.onboarding_budget_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = MerakiTextSecondary
         )
@@ -551,7 +615,7 @@ private fun AllocationStepContent(
             modifier = Modifier.horizontalFadingEdge(templateListState),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(BudgetTemplates.ALL, key = { it.id }) { template ->
+            items(localizedTemplates, key = { it.id }) { template ->
                 val isSelected = uiState.selectedTemplateId == template.id
                 Surface(
                     onClick = { onSelectTemplate(template) },
@@ -592,7 +656,7 @@ private fun AllocationStepContent(
                     color = statusColor
                 )
                 Text(
-                    text = CurrencyFormatter.formatCents(uiState.totalIncomeCents),
+                    text = CurrencyFormatter.formatCents(uiState.totalIncomeCents, uiState.currency),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -612,7 +676,9 @@ private fun AllocationStepContent(
                     percentage = category.percentage
                 )
                 val isGoal = category.type == CategoryType.GOAL
-                val badgeText = if (isGoal) "Meta de aporte" else "Teto de gasto"
+                val badgeText = stringResource(
+                    if (isGoal) R.string.common_goal_full_label else R.string.common_cap_full_label
+                )
                 val badgeColor = if (isGoal) MerakiAcidLime else MerakiTextSecondary
 
                 MerakiCard(contentPadding = PaddingValues(16.dp)) {
@@ -667,7 +733,7 @@ private fun AllocationStepContent(
                                 color = MerakiAcidLime
                             )
                             Text(
-                                text = CurrencyFormatter.formatCents(allocatedCents),
+                                text = CurrencyFormatter.formatCents(allocatedCents, uiState.currency),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiTextSecondary
                             )
@@ -683,7 +749,7 @@ private fun AllocationStepContent(
                     ) {
                         SmallStepIconButton(
                             icon = Icons.Rounded.Remove,
-                            contentDescription = "Diminuir 1%",
+                            contentDescription = stringResource(R.string.onboarding_decrease_percent),
                             enabled = category.percentage > 0,
                             onClick = { onStepPercentage(category.categoryId, -1) }
                         )
@@ -702,7 +768,7 @@ private fun AllocationStepContent(
                         )
                         SmallStepIconButton(
                             icon = Icons.Rounded.Add,
-                            contentDescription = "Aumentar 1%",
+                            contentDescription = stringResource(R.string.onboarding_increase_percent),
                             enabled = category.percentage < 100,
                             onClick = { onStepPercentage(category.categoryId, 1) }
                         )
@@ -727,13 +793,13 @@ private fun NotificationPermissionStepContent(
         item {
             Column {
                 Text(
-                    text = "Leitura de Notificações",
+                    text = stringResource(R.string.onboarding_notifications_title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MerakiTextPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "O Meraki Finance é 100% offline. Nenhum dado ou notificação sai do seu celular — lemos apenas os apps bancários que você escolher.",
+                    text = stringResource(R.string.onboarding_notifications_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MerakiTextSecondary
                 )
@@ -764,17 +830,19 @@ private fun NotificationPermissionStepContent(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (statusGranted) "Permissão ativa" else "Permissão pendente",
+                            text = stringResource(
+                                if (statusGranted) R.string.onboarding_permission_active
+                                else R.string.onboarding_permission_pending
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             color = statusColor
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (statusGranted) {
-                                "Captura automática pronta para os apps selecionados."
-                            } else {
-                                "Você pode ativar agora ou mais tarde nos Ajustes."
-                            },
+                            text = stringResource(
+                                if (statusGranted) R.string.onboarding_permission_active_desc
+                                else R.string.onboarding_permission_pending_desc
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MerakiTextSecondary
                         )
@@ -784,7 +852,10 @@ private fun NotificationPermissionStepContent(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 MerakiPillButton(
-                    text = if (statusGranted) "Revisar acesso às notificações" else "Conceder acesso às notificações",
+                    text = stringResource(
+                        if (statusGranted) R.string.onboarding_permission_review_cta
+                        else R.string.onboarding_permission_grant_cta
+                    ),
                     onClick = onOpenSettings,
                     variant = MerakiButtonVariant.Secondary,
                     leadingIcon = Icons.Rounded.Shield,
@@ -795,7 +866,7 @@ private fun NotificationPermissionStepContent(
 
         item {
             Text(
-                text = "Apps monitorados (whitelist)",
+                text = stringResource(R.string.onboarding_monitored_apps_title),
                 style = MaterialTheme.typography.titleSmall,
                 color = MerakiTextPrimary
             )
@@ -806,7 +877,7 @@ private fun NotificationPermissionStepContent(
             if (groupOptions.isNotEmpty()) {
                 item(key = "header_${bankCategory.name}") {
                     Text(
-                        text = bankCategory.labelPtBr,
+                        text = stringResource(bankCategory.labelRes()),
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiAcidLime,
                         modifier = Modifier.padding(top = 4.dp)
@@ -831,7 +902,11 @@ private fun NotificationPermissionStepContent(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = option.subtitle,
+                                    text = stringResource(
+                                        R.string.onboarding_bank_subtitle,
+                                        stringResource(bankCategory.labelRes()),
+                                        option.packageSummary
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MerakiTextSecondary
                                 )

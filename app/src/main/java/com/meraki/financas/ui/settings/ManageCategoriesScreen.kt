@@ -1,5 +1,9 @@
 package com.meraki.financas.ui.settings
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.meraki.financas.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +77,7 @@ fun ManageCategoriesScreen(
     viewModel: ManageCategoriesViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var lastEvent by remember { mutableStateOf<ManageCategoriesEvent.ShowSnackbar?>(null) }
 
@@ -82,7 +87,7 @@ fun ManageCategoriesScreen(
                 is ManageCategoriesEvent.ShowSnackbar -> {
                     lastEvent = event
                     snackbarHostState.showSnackbar(
-                        message = event.message,
+                        message = event.message.asString(context),
                         duration = SnackbarDuration.Short
                     )
                 }
@@ -122,19 +127,22 @@ fun ManageCategoriesScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Voltar",
+                                    contentDescription = stringResource(R.string.common_back),
                                     tint = MerakiTextPrimary
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Column {
                                 Text(
-                                    text = "Categorias",
+                                    text = stringResource(R.string.manage_categories_title),
                                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MerakiTextPrimary
                                 )
                                 Text(
-                                    text = "Total alocado: ${uiState.totalPercentage}%",
+                                    text = stringResource(
+                                        R.string.manage_categories_total_allocated,
+                                        uiState.totalPercentage
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MerakiAcidLime
                                 )
@@ -158,7 +166,7 @@ fun ManageCategoriesScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Nova categoria",
+                                    text = stringResource(R.string.manage_categories_new),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = MerakiOnAcidLime
                                 )
@@ -169,7 +177,7 @@ fun ManageCategoriesScreen(
 
                 item {
                     Text(
-                        text = "Toque em uma categoria para editar ícone, cor e subcategorias ou use as setas para reordenar.",
+                        text = stringResource(R.string.manage_categories_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MerakiTextSecondary
                     )
@@ -307,7 +315,9 @@ private fun ManageCategoryRowCard(
                             color = if (isGoal) MerakiAcidLime.copy(alpha = 0.14f) else MerakiSurfaceElevated
                         ) {
                             Text(
-                                text = if (isGoal) "Meta" else "Teto",
+                                text = stringResource(
+                                    if (isGoal) R.string.common_goal_badge else R.string.common_cap_badge
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isGoal) MerakiAcidLime else MerakiTextSecondary,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -316,7 +326,11 @@ private fun ManageCategoryRowCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${category.percentage}% · $subCount subcategoria(s)",
+                        text = stringResource(
+                            R.string.manage_categories_item_summary,
+                            category.percentage,
+                            subCount
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MerakiTextSecondary
                     )
@@ -331,7 +345,7 @@ private fun ManageCategoryRowCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = "Mover para cima",
+                        contentDescription = stringResource(R.string.manage_categories_move_up),
                         tint = if (canMoveUp) MerakiTextPrimary else MerakiTextSecondary.copy(alpha = 0.3f)
                     )
                 }
@@ -342,7 +356,7 @@ private fun ManageCategoryRowCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Mover para baixo",
+                        contentDescription = stringResource(R.string.manage_categories_move_down),
                         tint = if (canMoveDown) MerakiTextPrimary else MerakiTextSecondary.copy(alpha = 0.3f)
                     )
                 }
@@ -368,7 +382,10 @@ private fun DeleteCategoryDialog(
         textContentColor = MerakiTextSecondary,
         title = {
             Text(
-                text = "Excluir \"${confirmation.category.name}\"?",
+                text = stringResource(
+                    R.string.manage_categories_delete_title,
+                    confirmation.category.name
+                ),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -376,7 +393,10 @@ private fun DeleteCategoryDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (confirmation.linkedTransactionCount > 0) {
                     Text(
-                        text = "Existem ${confirmation.linkedTransactionCount} lançamento(s) vinculados a esta categoria. Escolha qual categoria deve recebê-los e absorver os ${confirmation.category.percentage}% liberados:",
+                        text = stringResource(
+                            R.string.manage_categories_delete_reassigned_msg,
+                            confirmation.linkedTransactionCount
+                        ),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -399,7 +419,7 @@ private fun DeleteCategoryDialog(
                     }
                 } else {
                     Text(
-                        text = "Os ${confirmation.category.percentage}% desta categoria serão redistribuídos automaticamente entre as demais para manter a soma em 100%.",
+                        text = stringResource(R.string.manage_categories_delete_simple_msg),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -410,12 +430,12 @@ private fun DeleteCategoryDialog(
                 onClick = { onConfirm(selectedTargetId) },
                 enabled = confirmation.linkedTransactionCount == 0 || selectedTargetId != null
             ) {
-                Text("Excluir", color = MerakiAlertCritical)
+                Text(stringResource(R.string.common_delete), color = MerakiAlertCritical)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = MerakiTextSecondary)
+                Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
             }
         }
     )

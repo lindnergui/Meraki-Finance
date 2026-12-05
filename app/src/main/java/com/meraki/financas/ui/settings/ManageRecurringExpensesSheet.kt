@@ -53,12 +53,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.RecurringExpenseEntity
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.CurrencyInputField
@@ -72,6 +75,7 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.findFallbackSubcategoryId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +83,7 @@ fun ManageRecurringExpensesSheet(
     expenses: List<RecurringExpenseEntity>,
     categoriesWithSubcategories: List<CategoryWithSubcategories>,
     hideValues: Boolean,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     onSaveExpense: (
         existingId: Long?,
         name: String,
@@ -114,6 +119,7 @@ fun ManageRecurringExpensesSheet(
             RecurringExpenseEditorContent(
                 initial = editingTarget,
                 categoriesWithSubcategories = categoriesWithSubcategories,
+                currency = currency,
                 onSave = { name, amountCents, categoryId, subcategoryId, dayOfMonth, notes ->
                     onSaveExpense(
                         editingTarget?.id,
@@ -149,12 +155,15 @@ fun ManageRecurringExpensesSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Despesas Fixas Recorrentes",
+                            text = stringResource(R.string.recurring_title),
                             style = MaterialTheme.typography.titleLarge,
                             color = MerakiTextPrimary
                         )
                         Text(
-                            text = "Total ativo: ${CurrencyFormatter.formatOrMask(activeTotalCents, hideValues)} / ciclo",
+                            text = stringResource(
+                                R.string.recurring_active_total,
+                                CurrencyFormatter.formatOrMask(activeTotalCents, hideValues, currency)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MerakiTextSecondary
                         )
@@ -167,7 +176,7 @@ fun ManageRecurringExpensesSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Verificar", color = MerakiAcidLime)
+                        Text(stringResource(R.string.recurring_check_now), color = MerakiAcidLime)
                     }
                 }
 
@@ -178,7 +187,7 @@ fun ManageRecurringExpensesSheet(
                         border = BorderStroke(1.dp, MerakiBorder)
                     ) {
                         Text(
-                            text = "Nenhuma despesa fixa cadastrada (ex.: aluguel, internet, condomínio). Ao adicionar, o app lança automaticamente uma única vez em cada ciclo no dia configurado.",
+                            text = stringResource(R.string.recurring_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = MerakiTextSecondary,
                             modifier = Modifier.padding(16.dp)
@@ -192,7 +201,8 @@ fun ManageRecurringExpensesSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(expenses, key = { it.id }) { expense ->
-                            val categoryName = categoryMap[expense.categoryId]?.category?.name ?: "Categoria"
+                            val categoryName = categoryMap[expense.categoryId]?.category?.name
+                                ?: stringResource(R.string.common_category)
                             val subcategoryName = expense.subcategoryId?.let { subcategoryMap[it]?.name }
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -218,7 +228,11 @@ fun ManageRecurringExpensesSheet(
                                             categoryName
                                         }
                                         Text(
-                                            text = "${CurrencyFormatter.formatOrMask(expense.amountCents, hideValues)} · Todo dia ${expense.dayOfMonth}",
+                                            text = stringResource(
+                                                R.string.recurring_amount_day,
+                                                CurrencyFormatter.formatOrMask(expense.amountCents, hideValues, currency),
+                                                expense.dayOfMonth
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MerakiAcidLime
                                         )
@@ -251,7 +265,7 @@ fun ManageRecurringExpensesSheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Edit,
-                                                contentDescription = "Editar",
+                                                contentDescription = stringResource(R.string.common_edit),
                                                 tint = MerakiTextSecondary,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -259,7 +273,7 @@ fun ManageRecurringExpensesSheet(
                                         IconButton(onClick = { onDeleteExpense(expense.id) }) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Excluir",
+                                                contentDescription = stringResource(R.string.common_delete),
                                                 tint = MerakiAlertCritical,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -272,7 +286,7 @@ fun ManageRecurringExpensesSheet(
                 }
 
                 MerakiPillButton(
-                    text = "Nova despesa fixa",
+                    text = stringResource(R.string.recurring_new_cta),
                     leadingIcon = Icons.Rounded.Add,
                     onClick = {
                         editingTarget = null
@@ -289,6 +303,7 @@ fun ManageRecurringExpensesSheet(
 private fun RecurringExpenseEditorContent(
     initial: RecurringExpenseEntity?,
     categoriesWithSubcategories: List<CategoryWithSubcategories>,
+    currency: SupportedCurrency,
     onSave: (
         name: String,
         amountCents: Long,
@@ -329,9 +344,7 @@ private fun RecurringExpenseEditorContent(
 
     LaunchedEffect(selectedCategoryGroup?.category?.id) {
         if (sortedSubcategories.none { it.id == selectedSubcategoryId }) {
-            selectedSubcategoryId = sortedSubcategories
-                .firstOrNull { it.name.equals("Outros", ignoreCase = true) }?.id
-                ?: sortedSubcategories.firstOrNull()?.id
+            selectedSubcategoryId = sortedSubcategories.findFallbackSubcategoryId()
         }
     }
 
@@ -344,7 +357,9 @@ private fun RecurringExpenseEditorContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = if (initial == null) "Nova despesa fixa" else "Editar despesa fixa",
+            text = stringResource(
+                if (initial == null) R.string.recurring_new_cta else R.string.recurring_edit_title
+            ),
             style = MaterialTheme.typography.titleLarge,
             color = MerakiTextPrimary
         )
@@ -352,7 +367,8 @@ private fun RecurringExpenseEditorContent(
         CurrencyInputField(
             amountCents = amountCents,
             onAmountCentsChange = { amountCents = it },
-            label = "Valor mensal",
+            currency = currency,
+            label = stringResource(R.string.onboarding_monthly_value_label),
             isHero = true
         )
 
@@ -361,8 +377,8 @@ private fun RecurringExpenseEditorContent(
             onValueChange = { name = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Nome da despesa") },
-            placeholder = { Text("Ex.: Aluguel, Internet, Academia") },
+            label = { Text(stringResource(R.string.recurring_name_label)) },
+            placeholder = { Text(stringResource(R.string.recurring_name_placeholder)) },
             keyboardOptions = KeyboardOptions(
                 imeAction = ImeAction.Next,
                 capitalization = KeyboardCapitalization.Sentences
@@ -388,12 +404,12 @@ private fun RecurringExpenseEditorContent(
         ) {
             Column {
                 Text(
-                    text = "Dia do vencimento",
+                    text = stringResource(R.string.recurring_due_day_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = MerakiTextPrimary
                 )
                 Text(
-                    text = "Lança todo dia $dayOfMonth de cada ciclo",
+                    text = stringResource(R.string.recurring_day_hint, dayOfMonth),
                     style = MaterialTheme.typography.bodySmall,
                     color = MerakiTextSecondary
                 )
@@ -410,11 +426,16 @@ private fun RecurringExpenseEditorContent(
                     modifier = Modifier.size(36.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Diminuir dia", tint = MerakiTextPrimary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Remove,
+                            contentDescription = stringResource(R.string.billing_cycle_decrease_day),
+                            tint = MerakiTextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
                 Text(
-                    text = "Dia $dayOfMonth",
+                    text = stringResource(R.string.billing_cycle_day_badge, dayOfMonth),
                     style = MaterialTheme.typography.titleSmall,
                     color = MerakiAcidLime
                 )
@@ -426,7 +447,12 @@ private fun RecurringExpenseEditorContent(
                     modifier = Modifier.size(36.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Aumentar dia", tint = MerakiTextPrimary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.billing_cycle_increase_day),
+                            tint = MerakiTextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -434,7 +460,7 @@ private fun RecurringExpenseEditorContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Categoria",
+                text = stringResource(R.string.common_category),
                 style = MaterialTheme.typography.labelMedium,
                 color = MerakiTextSecondary
             )
@@ -474,7 +500,7 @@ private fun RecurringExpenseEditorContent(
         if (sortedSubcategories.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Subcategoria",
+                    text = stringResource(R.string.common_subcategory),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -504,7 +530,7 @@ private fun RecurringExpenseEditorContent(
             onValueChange = { notes = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Observação (opcional)") },
+            label = { Text(stringResource(R.string.common_notes_optional)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(
                 onDone = {
@@ -528,7 +554,7 @@ private fun RecurringExpenseEditorContent(
 
         val canSave = name.isNotBlank() && amountCents > 0L && selectedCategoryGroup != null
         MerakiPillButton(
-            text = "Salvar despesa fixa",
+            text = stringResource(R.string.recurring_save_cta),
             enabled = canSave,
             onClick = {
                 val categoryId = selectedCategoryGroup?.category?.id ?: return@MerakiPillButton
@@ -547,7 +573,7 @@ private fun RecurringExpenseEditorContent(
         )
 
         MerakiPillButton(
-            text = "Voltar",
+            text = stringResource(R.string.common_back),
             variant = MerakiButtonVariant.Secondary,
             onClick = onCancel,
             modifier = Modifier.fillMaxWidth()

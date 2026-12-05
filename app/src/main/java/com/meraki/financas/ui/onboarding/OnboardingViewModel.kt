@@ -2,11 +2,18 @@ package com.meraki.financas.ui.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.R
 import com.meraki.financas.data.local.DatabaseSeeder
 import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.BudgetTemplate
 import com.meraki.financas.domain.model.BudgetTemplates
+import com.meraki.financas.domain.model.SupportedCurrency
+import com.meraki.financas.domain.util.BillingCycleCalculator
+import com.meraki.financas.domain.util.CurrentDateProvider
+import com.meraki.financas.ui.util.UiText
 import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,14 +21,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class OnboardingViewModel(
     private val budgetRepository: BudgetRepository,
     private val databaseSeeder: DatabaseSeeder,
-    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater(),
+    private val currentDateProvider: CurrentDateProvider = CurrentDateProvider(),
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(OnboardingUiState())
+    private val _uiState = MutableStateFlow(OnboardingUiState(currentDate = currentDateProvider.today()))
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     private var nextLocalIncomeId = 2
@@ -29,6 +39,15 @@ class OnboardingViewModel(
 
     init {
         loadInitialData()
+        observeCurrentDate()
+    }
+
+    private fun observeCurrentDate() {
+        viewModelScope.launch {
+            currentDateProvider.currentDate.collect { date ->
+                _uiState.update { it.copy(currentDate = date) }
+            }
+        }
     }
 
     private fun loadInitialData() {
@@ -38,6 +57,11 @@ class OnboardingViewModel(
             val settings = budgetRepository.getSettingsSnapshot()
             val existingIncomes = budgetRepository.observeAllIncomeSources().first()
 
+            val defaultSalaryName = if (AppLanguage.isPortuguese(localeProvider())) {
+                "Salário"
+            } else {
+                "Salary"
+            }
             val initialIncomes = if (existingIncomes.isNotEmpty()) {
                 nextLocalIncomeId = existingIncomes.size + 1
                 existingIncomes.mapIndexed { index, source ->
@@ -48,7 +72,7 @@ class OnboardingViewModel(
                     )
                 }
             } else {
-                listOf(IncomeDraft(localId = 1, name = "Salário", amountCents = 0L))
+                listOf(IncomeDraft(localId = 1, name = defaultSalaryName, amountCents = 0L))
             }
 
             val dbDrafts = categories.map { category ->
@@ -68,7 +92,11 @@ class OnboardingViewModel(
                     isLoading = false,
                     userName = settings.userName,
                     incomeDrafts = initialIncomes,
+                    currency = settings.currency,
                     billingCycleStartDay = settings.billingCycleStartDay,
+                    billingCycleMode = settings.billingCycleMode,
+                    billingCycleBusinessDay = settings.billingCycleBusinessDay,
+                    currentDate = currentDateProvider.today(),
                     selectedTemplateId = BudgetTemplates.MERAKI_DEFAULT.id,
                     hasCustomTemplateSelected = false,
                     categoryDrafts = dbDrafts,
@@ -84,10 +112,11 @@ class OnboardingViewModel(
     }
 
     fun addIncomeDraft() {
+        val isPt = AppLanguage.isPortuguese(localeProvider())
         val suggestedLabel = when (_uiState.value.incomeDrafts.size) {
             1 -> "Freelance"
-            2 -> "Rendimentos"
-            else -> "Outra renda"
+            2 -> if (isPt) "Rendimentos" else "Investments"
+            else -> if (isPt) "Outra renda" else "Other income"
         }
         val newDraft = IncomeDraft(
             localId = nextLocalIncomeId++,
@@ -132,9 +161,28 @@ class OnboardingViewModel(
         }
     }
 
+    fun selectCurrency(currency: SupportedCurrency) {
+        _uiState.update { it.copy(currency = currency, errorMessage = null) }
+    }
+
+    fun updateBillingCycleMode(mode: BillingCycleMode) {
+        _uiState.update { it.copy(billingCycleMode = mode, errorMessage = null) }
+    }
+
     fun updateBillingCycleStartDay(day: Int) {
-        val safeDay = day.coerceIn(1, 28)
+        val safeDay = day.coerceIn(
+            BillingCycleCalculator.MIN_FIXED_DAY,
+            BillingCycleCalculator.MAX_FIXED_DAY
+        )
         _uiState.update { it.copy(billingCycleStartDay = safeDay, errorMessage = null) }
+    }
+
+    fun updateBillingCycleBusinessDay(businessDay: Int) {
+        val safeBusinessDay = businessDay.coerceIn(
+            BillingCycleCalculator.MIN_BUSINESS_DAY,
+            BillingCycleCalculator.MAX_BUSINESS_DAY
+        )
+        _uiState.update { it.copy(billingCycleBusinessDay = safeBusinessDay, errorMessage = null) }
     }
 
     fun selectTemplate(template: BudgetTemplate) {
@@ -233,7 +281,7 @@ class OnboardingViewModel(
         if (snapshot.isSaving) return
         if (!snapshot.canProceedStep1 || !snapshot.canProceedStep2) {
             _uiState.update {
-                it.copy(errorMessage = "Revise sua renda mensal e garanta que as categorias somem 100%.")
+                it.copy(errorMessage = UiText.StringResource(R.string.onboarding_error_invalid_setup))
             }
             return
         }
@@ -241,6 +289,8 @@ class OnboardingViewModel(
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
 
         viewModelScope.launch {
+            val activeLocale = localeProvider()
+            val isPt = AppLanguage.isPortuguese(activeLocale)
             runCatching {
                 val existingSources = budgetRepository.observeAllIncomeSources().first()
                 existingSources.forEach { oldSource ->
@@ -250,7 +300,8 @@ class OnboardingViewModel(
                 snapshot.incomeDrafts
                     .filter { it.amountCents > 0L }
                     .forEachIndexed { index, draft ->
-                        val cleanName = draft.name.trim().ifEmpty { "Fonte ${index + 1}" }
+                        val fallback = if (isPt) "Fonte ${index + 1}" else "Source ${index + 1}"
+                        val cleanName = draft.name.trim().ifEmpty { fallback }
                         budgetRepository.addIncomeSource(
                             name = cleanName,
                             amountCents = draft.amountCents,
@@ -259,7 +310,7 @@ class OnboardingViewModel(
                     }
 
                 if (snapshot.hasCustomTemplateSelected) {
-                    val selectedTemplate = BudgetTemplates.findById(snapshot.selectedTemplateId)
+                    val selectedTemplate = BudgetTemplates.findById(snapshot.selectedTemplateId, activeLocale)
                     budgetRepository.applyBudgetTemplate(
                         template = selectedTemplate,
                         percentageOverrides = snapshot.categoryDrafts.map { it.percentage }
@@ -271,7 +322,12 @@ class OnboardingViewModel(
                     budgetRepository.updateCategoryPercentages(percentagesMap).getOrThrow()
                 }
                 budgetRepository.setUserName(snapshot.userName)
-                budgetRepository.setBillingCycleStartDay(snapshot.billingCycleStartDay)
+                budgetRepository.setCurrency(snapshot.currency)
+                budgetRepository.setBillingCycleConfig(
+                    mode = snapshot.billingCycleMode,
+                    startDay = snapshot.billingCycleStartDay,
+                    businessDay = snapshot.billingCycleBusinessDay
+                )
                 budgetRepository.setMonitoredPackages(snapshot.monitoredPackages)
                 budgetRepository.setOnboardingCompleted(true)
             }.onSuccess {
@@ -282,7 +338,9 @@ class OnboardingViewModel(
                 _uiState.update {
                     it.copy(
                         isSaving = false,
-                        errorMessage = error.message ?: "Não foi possível salvar a configuração inicial."
+                        errorMessage = error.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?.let { msg -> UiText.DynamicString(msg) }
+                            ?: UiText.StringResource(R.string.onboarding_error_save_failed)
                     )
                 }
             }

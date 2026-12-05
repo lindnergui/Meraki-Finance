@@ -2,9 +2,11 @@ package com.meraki.financas.ui.pending
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meraki.financas.R
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.SupportedBankCatalog
 import com.meraki.financas.domain.parser.NotificationParser
@@ -16,6 +18,7 @@ import com.meraki.financas.domain.usecase.SplitTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.service.MerakiNotificationHelper
+import com.meraki.financas.ui.util.UiText
 import com.meraki.financas.ui.widget.MerakiWidgetUpdater
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 private data class PendingSheetSelection(
     val categorizeTransactionId: Long? = null,
@@ -44,7 +48,8 @@ class PendingViewModel(
     private val splitTransactionUseCase: SplitTransactionUseCase,
     private val notificationHelper: MerakiNotificationHelper,
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
-    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater()
+    private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater(),
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) : ViewModel() {
 
     private val sheetSelection = MutableStateFlow(PendingSheetSelection())
@@ -60,13 +65,14 @@ class PendingViewModel(
         sheetSelection,
         isNotificationGranted
     ) { pendingList, categoriesWithSubs, settings, selection, granted ->
+        val activeLocale = localeProvider()
         val items = pendingList.map { tx ->
             val installmentHint = tx.rawNotificationText?.let { raw ->
                 notificationParser.extractInstallmentHint(raw)
             }
             PendingTransactionItem(
                 transaction = tx,
-                bankLabel = bankDisplayName(tx.sourcePackage),
+                bankLabel = bankDisplayName(tx.sourcePackage, activeLocale),
                 suggestedKeyword = notificationParser.suggestKeyword(tx.merchantName),
                 detectedInstallments = installmentHint?.totalInstallments,
                 amountIsPerInstallment = installmentHint?.amountIsPerInstallment ?: false
@@ -86,7 +92,8 @@ class PendingViewModel(
             selectedForCategorization = selectedItem,
             selectedForSplit = splitItem,
             isNotificationAccessGranted = granted,
-            hideValues = settings.hideValues
+            hideValues = settings.hideValues,
+            currency = settings.currency
         )
     }.stateIn(
         scope = viewModelScope,
@@ -148,16 +155,30 @@ class PendingViewModel(
                     sheetSelection.value = PendingSheetSelection()
 
                     alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
-                    val rulePart = savedRule?.let { " · regra \"${it.keyword}\" salva" }.orEmpty()
-                    val alertPart = when (alertEvent?.alertLevel) {
-                        BudgetAlertLevel.EXCEEDED_100 ->
-                            " · ${alertEvent.categoryName} atingiu ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}!"
-                        BudgetAlertLevel.WARNING_80 ->
-                            " · ${alertEvent.categoryName} em ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}."
+                    val locale = localeProvider()
+                    val rulePart: Any = savedRule?.let {
+                        UiText.StringResource(R.string.pending_msg_rule_saved_suffix, it.keyword)
+                    } ?: ""
+                    val alertPart: Any = when (alertEvent?.alertLevel) {
+                        BudgetAlertLevel.EXCEEDED_100 -> UiText.StringResource(
+                            R.string.pending_alert_exceeded,
+                            alertEvent.categoryName,
+                            CurrencyFormatter.formatPercentage(alertEvent.usagePercent, locale = locale)
+                        )
+                        BudgetAlertLevel.WARNING_80 -> UiText.StringResource(
+                            R.string.pending_alert_warning,
+                            alertEvent.categoryName,
+                            CurrencyFormatter.formatPercentage(alertEvent.usagePercent, locale = locale)
+                        )
                         else -> ""
                     }
                     PendingEvent.ShowSnackbar(
-                        message = "Compra parcelada em ${safeInstallments}x salva$rulePart$alertPart",
+                        message = UiText.StringResource(
+                            R.string.pending_msg_installments_saved,
+                            safeInstallments,
+                            rulePart,
+                            alertPart
+                        ),
                         isWarning = alertEvent?.alertLevel == BudgetAlertLevel.WARNING_80,
                         isCritical = alertEvent?.alertLevel == BudgetAlertLevel.EXCEEDED_100
                     )
@@ -180,21 +201,35 @@ class PendingViewModel(
                         referenceDate = txDate
                     )
                     alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
-                    val countPart = if (result.confirmedCount == 1) {
-                        "1 gasto categorizado"
+                    val locale = localeProvider()
+                    val countPart: Any = if (result.confirmedCount == 1) {
+                        UiText.StringResource(R.string.pending_msg_categorized_one)
                     } else {
-                        "${result.confirmedCount} gastos categorizados"
+                        UiText.StringResource(R.string.pending_msg_categorized_many, result.confirmedCount)
                     }
-                    val rulePart = result.savedRuleKeyword?.let { " · regra \"$it\" salva" }.orEmpty()
-                    val alertPart = when (alertEvent?.alertLevel) {
-                        BudgetAlertLevel.EXCEEDED_100 ->
-                            " · ${alertEvent.categoryName} atingiu ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}!"
-                        BudgetAlertLevel.WARNING_80 ->
-                            " · ${alertEvent.categoryName} em ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}."
+                    val rulePart: Any = result.savedRuleKeyword?.let {
+                        UiText.StringResource(R.string.pending_msg_rule_saved_suffix, it)
+                    } ?: ""
+                    val alertPart: Any = when (alertEvent?.alertLevel) {
+                        BudgetAlertLevel.EXCEEDED_100 -> UiText.StringResource(
+                            R.string.pending_alert_exceeded,
+                            alertEvent.categoryName,
+                            CurrencyFormatter.formatPercentage(alertEvent.usagePercent, locale = locale)
+                        )
+                        BudgetAlertLevel.WARNING_80 -> UiText.StringResource(
+                            R.string.pending_alert_warning,
+                            alertEvent.categoryName,
+                            CurrencyFormatter.formatPercentage(alertEvent.usagePercent, locale = locale)
+                        )
                         else -> ""
                     }
                     PendingEvent.ShowSnackbar(
-                        message = "$countPart$rulePart$alertPart",
+                        message = UiText.StringResource(
+                            R.string.pending_msg_categorized_summary,
+                            countPart,
+                            rulePart,
+                            alertPart
+                        ),
                         isWarning = alertEvent?.alertLevel == BudgetAlertLevel.WARNING_80,
                         isCritical = alertEvent?.alertLevel == BudgetAlertLevel.EXCEEDED_100
                     )
@@ -205,7 +240,8 @@ class PendingViewModel(
             }.onFailure { error ->
                 _events.send(
                     PendingEvent.ShowSnackbar(
-                        message = error.message ?: "Não foi possível categorizar o gasto.",
+                        message = error.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                            ?: UiText.StringResource(R.string.pending_msg_error_categorize),
                         isCritical = true
                     )
                 )
@@ -234,14 +270,20 @@ class PendingViewModel(
                 } ?: result.alertEvents.firstOrNull {
                     it.alertLevel == BudgetAlertLevel.WARNING_80
                 }
-                val alertPart = when (firstAlert?.alertLevel) {
-                    BudgetAlertLevel.EXCEEDED_100 -> " · ${firstAlert.categoryName} atingiu o teto!"
-                    BudgetAlertLevel.WARNING_80 -> " · ${firstAlert.categoryName} >= 80%."
+                val alertPart: Any = when (firstAlert?.alertLevel) {
+                    BudgetAlertLevel.EXCEEDED_100 ->
+                        UiText.StringResource(R.string.alert_suffix_exceeded, firstAlert.categoryName)
+                    BudgetAlertLevel.WARNING_80 ->
+                        UiText.StringResource(R.string.alert_suffix_warning, firstAlert.categoryName)
                     else -> ""
                 }
                 _events.send(
                     PendingEvent.ShowSnackbar(
-                        message = "Gasto dividido em ${result.partsCount} partes$alertPart",
+                        message = UiText.StringResource(
+                            R.string.dashboard_msg_split_saved,
+                            result.partsCount,
+                            alertPart
+                        ),
                         isWarning = firstAlert?.alertLevel == BudgetAlertLevel.WARNING_80,
                         isCritical = firstAlert?.alertLevel == BudgetAlertLevel.EXCEEDED_100
                     )
@@ -249,7 +291,8 @@ class PendingViewModel(
             }.onFailure { error ->
                 _events.send(
                     PendingEvent.ShowSnackbar(
-                        message = error.message ?: "Não foi possível dividir o gasto pendente.",
+                        message = error.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                            ?: UiText.StringResource(R.string.pending_msg_error_split),
                         isCritical = true
                     )
                 )
@@ -269,7 +312,7 @@ class PendingViewModel(
             }
             _events.send(
                 PendingEvent.ShowSnackbar(
-                    message = "Gasto descartado.",
+                    message = UiText.StringResource(R.string.pending_msg_dismissed),
                     undoTransactionId = transactionId
                 )
             )
@@ -284,7 +327,12 @@ class PendingViewModel(
     }
 
     companion object {
-        fun bankDisplayName(packageName: String?): String =
-            SupportedBankCatalog.displayNameFor(packageName) ?: "Notificação"
+        fun bankDisplayName(
+            packageName: String?,
+            locale: Locale = Locale.getDefault()
+        ): String {
+            val fallback = if (AppLanguage.isPortuguese(locale)) "Notificação" else "Notification"
+            return SupportedBankCatalog.displayNameFor(packageName) ?: fallback
+        }
     }
 }

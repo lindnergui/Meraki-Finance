@@ -1,7 +1,11 @@
 package com.meraki.financas.ui.pending
 
+import androidx.annotation.StringRes
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.TransactionEntity
+import com.meraki.financas.domain.model.SupportedCurrency
+import com.meraki.financas.ui.util.UiText
 
 data class PendingTransactionItem(
     val transaction: TransactionEntity,
@@ -13,7 +17,7 @@ data class PendingTransactionItem(
 
 data class SimulationPreset(
     val id: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val bankLabel: String,
     val packageName: String,
     val title: String,
@@ -22,7 +26,7 @@ data class SimulationPreset(
 
 sealed interface PendingEvent {
     data class ShowSnackbar(
-        val message: String,
+        val message: UiText,
         val undoTransactionId: Long? = null,
         val isWarning: Boolean = false,
         val isCritical: Boolean = false
@@ -36,7 +40,8 @@ data class PendingUiState(
     val selectedForCategorization: PendingTransactionItem? = null,
     val selectedForSplit: PendingTransactionItem? = null,
     val isNotificationAccessGranted: Boolean = false,
-    val hideValues: Boolean = false
+    val hideValues: Boolean = false,
+    val currency: SupportedCurrency = SupportedCurrency.BRL
 ) {
     val pendingCount: Int
         get() = items.size
@@ -45,7 +50,7 @@ data class PendingUiState(
         val SIMULATION_PRESETS: List<SimulationPreset> = listOf(
             SimulationPreset(
                 id = "nubank_credit",
-                label = "Nubank Crédito",
+                labelRes = R.string.simulator_preset_nubank_credit,
                 bankLabel = "Nubank",
                 packageName = "com.nu.production",
                 title = "Compra aprovada",
@@ -53,7 +58,7 @@ data class PendingUiState(
             ),
             SimulationPreset(
                 id = "itau_cards",
-                label = "Itaú Cartões (regra iFood)",
+                labelRes = R.string.simulator_preset_itau_ifood,
                 bankLabel = "Itaú Cartões",
                 packageName = "com.itaucard.activity",
                 title = "Itaú Cartões",
@@ -61,7 +66,7 @@ data class PendingUiState(
             ),
             SimulationPreset(
                 id = "nubank_pix_out",
-                label = "Nubank Pix Enviado",
+                labelRes = R.string.simulator_preset_nubank_pix_out,
                 bankLabel = "Nubank",
                 packageName = "com.nu.production",
                 title = "Pix enviado",
@@ -69,7 +74,7 @@ data class PendingUiState(
             ),
             SimulationPreset(
                 id = "inter_debit",
-                label = "Banco Inter Débito",
+                labelRes = R.string.simulator_preset_inter_debit,
                 bankLabel = "Banco Inter",
                 packageName = "br.com.intermedium",
                 title = "Banco Inter",
@@ -77,7 +82,7 @@ data class PendingUiState(
             ),
             SimulationPreset(
                 id = "c6_credit",
-                label = "C6 Bank Crédito",
+                labelRes = R.string.simulator_preset_c6_credit,
                 bankLabel = "C6 Bank",
                 packageName = "com.c6bank.app",
                 title = "C6 Bank",
@@ -85,7 +90,7 @@ data class PendingUiState(
             ),
             SimulationPreset(
                 id = "nubank_installment",
-                label = "Compra Parcelada (6x)",
+                labelRes = R.string.simulator_preset_nubank_installment,
                 bankLabel = "Nubank",
                 packageName = "com.nu.production",
                 title = "Compra aprovada",
@@ -93,11 +98,27 @@ data class PendingUiState(
             ),
             SimulationPreset(
                 id = "nubank_pix_in",
-                label = "Nubank Pix Recebido (ruído)",
+                labelRes = R.string.simulator_preset_nubank_pix_in,
                 bankLabel = "Nubank",
                 packageName = "com.nu.production",
                 title = "Pix recebido",
                 text = "Você recebeu um Pix de R$ 300,00 de CARLOS"
+            ),
+            SimulationPreset(
+                id = "wise_usd",
+                labelRes = R.string.simulator_preset_wise_usd,
+                bankLabel = "Wise",
+                packageName = "com.transferwise.android",
+                title = "Wise",
+                text = "You spent \$18.50 at STARBUCKS COFFEE using card ending in 4421"
+            ),
+            SimulationPreset(
+                id = "revolut_eur",
+                labelRes = R.string.simulator_preset_revolut_eur,
+                bankLabel = "Revolut",
+                packageName = "com.revolut.revolut",
+                title = "Revolut",
+                text = "You paid €42,90 at LIDL SUPERMARKET"
             )
         )
     }

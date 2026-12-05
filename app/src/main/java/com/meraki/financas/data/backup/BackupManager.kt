@@ -15,7 +15,10 @@ import com.meraki.financas.data.local.entity.RecurringExpenseEntity
 import com.meraki.financas.data.local.entity.SubcategoryEntity
 import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.model.TransactionStatus
 import com.meraki.financas.domain.util.BillingCycleCalculator
@@ -37,7 +40,8 @@ class BackupManager(
     private val budgetAlertLogDao: BudgetAlertLogDao,
     private val recurringExpenseDao: RecurringExpenseDao,
     private val budgetPreferences: BudgetPreferences,
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     suspend fun exportToJson(): String {
         val settings = budgetPreferences.getSnapshot()
@@ -64,7 +68,10 @@ class BackupManager(
                 lockTimeoutSeconds = settings.lockTimeoutSeconds,
                 blockScreenshots = settings.blockScreenshots,
                 customMonitoredPackages = settings.customMonitoredPackages.sorted(),
-                diagnosticsCaptureEnabled = settings.diagnosticsCaptureEnabled
+                diagnosticsCaptureEnabled = settings.diagnosticsCaptureEnabled,
+                currencyCode = settings.currency.code,
+                billingCycleMode = settings.billingCycleMode.name,
+                billingCycleBusinessDay = settings.billingCycleBusinessDay
             ),
             incomeSources = incomeSources.map {
                 BackupIncomeSourceDto(
@@ -286,7 +293,15 @@ class BackupManager(
                 }
             }
 
-            budgetPreferences.setBillingCycleStartDay(snapshot.preferences.billingCycleStartDay.coerceIn(1, 28))
+            budgetPreferences.setBillingCycleConfig(
+                mode = BillingCycleMode.fromName(snapshot.preferences.billingCycleMode),
+                startDay = snapshot.preferences.billingCycleStartDay.coerceIn(1, 28),
+                businessDay = snapshot.preferences.billingCycleBusinessDay.coerceIn(
+                    BudgetPreferences.MIN_BUSINESS_DAY,
+                    BudgetPreferences.MAX_BUSINESS_DAY
+                )
+            )
+            budgetPreferences.setCurrencyCode(snapshot.preferences.currencyCode)
             budgetPreferences.setAlertsEnabled(snapshot.preferences.alertsEnabled)
             budgetPreferences.setWarningThresholdPercent(snapshot.preferences.warningThresholdPercent.coerceIn(1, 99))
             budgetPreferences.setMonitoredPackages(snapshot.preferences.monitoredPackages.toSet())
@@ -310,13 +325,19 @@ class BackupManager(
         }
     }
 
-    suspend fun exportMonthlyCsv(referenceDate: LocalDate = LocalDate.now()): String {
+    suspend fun exportMonthlyCsv(
+        referenceDate: LocalDate = LocalDate.now(),
+        locale: Locale = localeProvider()
+    ): String {
         val settings = budgetPreferences.getSnapshot()
         val zoneId = zoneIdProvider()
         val period = BillingCycleCalculator.calculate(
             referenceDate = referenceDate,
             billingCycleStartDay = settings.billingCycleStartDay,
-            zoneId = zoneId
+            zoneId = zoneId,
+            mode = settings.billingCycleMode,
+            businessDay = settings.billingCycleBusinessDay,
+            locale = locale
         )
         val transactions = transactionDao.getConfirmedInPeriod(
             startMillis = period.startMillis,
@@ -329,14 +350,23 @@ class BackupManager(
             transactions = transactions,
             categories = categories,
             subcategories = subcategories,
-            zoneId = zoneId
+            zoneId = zoneId,
+            currency = settings.currency,
+            locale = locale
         )
     }
 
     companion object {
         private const val UTF8_BOM = "\uFEFF"
-        private const val CSV_HEADER =
-            "Data;Estabelecimento;Categoria;Subcategoria;Origem;Valor (R\$);Observacoes"
+
+        fun csvHeader(
+            currency: SupportedCurrency = SupportedCurrency.BRL,
+            locale: Locale = Locale.forLanguageTag("pt-BR")
+        ): String = if (AppLanguage.isPortuguese(locale)) {
+            "Data;Estabelecimento;Categoria;Subcategoria;Origem;Valor (${currency.code});Observacoes"
+        } else {
+            "Date,Merchant,Category,Subcategory,Origin,Amount (${currency.code}),Notes"
+        }
 
         private val backupJson = Json {
             prettyPrint = true
@@ -431,32 +461,48 @@ class BackupManager(
             transactions: List<TransactionEntity>,
             categories: List<CategoryEntity>,
             subcategories: List<SubcategoryEntity>,
-            zoneId: ZoneId = ZoneId.systemDefault()
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            currency: SupportedCurrency = SupportedCurrency.BRL,
+            locale: Locale = Locale.forLanguageTag("pt-BR")
         ): String {
+            val isPt = AppLanguage.isPortuguese(locale)
+            val delimiter = if (isPt) ';' else ','
             val categoryMap = categories.associateBy { it.id }
             val subcategoryMap = subcategories.associateBy { it.id }
 
             return buildString {
                 append(UTF8_BOM)
-                append(CSV_HEADER)
+                append(csvHeader(currency, locale))
                 transactions.forEach { tx ->
                     append('\n')
                     val dateTime = Instant.ofEpochMilli(tx.timestamp).atZone(zoneId)
-                    val formattedDate = "%02d/%02d/%04d %02d:%02d".format(
-                        Locale.US,
-                        dateTime.dayOfMonth,
-                        dateTime.monthValue,
-                        dateTime.year,
-                        dateTime.hour,
-                        dateTime.minute
-                    )
-                    val categoryName = tx.categoryId?.let { categoryMap[it]?.name } ?: "Sem categoria"
+                    val formattedDate = if (isPt) {
+                        "%02d/%02d/%04d %02d:%02d".format(
+                            Locale.US,
+                            dateTime.dayOfMonth,
+                            dateTime.monthValue,
+                            dateTime.year,
+                            dateTime.hour,
+                            dateTime.minute
+                        )
+                    } else {
+                        "%04d-%02d-%02d %02d:%02d".format(
+                            Locale.US,
+                            dateTime.year,
+                            dateTime.monthValue,
+                            dateTime.dayOfMonth,
+                            dateTime.hour,
+                            dateTime.minute
+                        )
+                    }
+                    val categoryName = tx.categoryId?.let { categoryMap[it]?.name }
+                        ?: if (isPt) "Sem categoria" else "Uncategorized"
                     val subcategoryName = tx.subcategoryId?.let { subcategoryMap[it]?.name } ?: ""
                     val originLabel = when (tx.origin) {
-                        TransactionOrigin.NOTIFICATION -> "Notificação"
+                        TransactionOrigin.NOTIFICATION -> if (isPt) "Notificação" else "Notification"
                         TransactionOrigin.MANUAL -> "Manual"
                     }
-                    val formattedAmount = CurrencyFormatter.formatCents(tx.amountCents)
+                    val formattedAmount = CurrencyFormatter.formatCents(tx.amountCents, currency)
                     val notes = tx.notes.orEmpty()
 
                     val columns = listOf(
@@ -467,15 +513,15 @@ class BackupManager(
                         originLabel,
                         formattedAmount,
                         notes
-                    ).map(::escapeCsvField)
+                    ).map { escapeCsvField(it, delimiter) }
 
-                    append(columns.joinToString(";"))
+                    append(columns.joinToString(delimiter.toString()))
                 }
             }
         }
 
-        private fun escapeCsvField(value: String): String {
-            val needsQuotes = value.contains(';') ||
+        private fun escapeCsvField(value: String, delimiter: Char): String {
+            val needsQuotes = value.contains(delimiter) ||
                 value.contains('"') ||
                 value.contains('\n') ||
                 value.contains('\r')

@@ -49,15 +49,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.TransactionEntity
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.model.TransactionOrigin
+import com.meraki.financas.domain.util.BillingCycleCalculator
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.CurrencyInputField
 import com.meraki.financas.ui.components.MerakiButtonVariant
@@ -73,6 +79,9 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
+import com.meraki.financas.ui.util.findFallbackSubcategoryId
+import com.meraki.financas.ui.util.formatShortChipDate
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -80,17 +89,13 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
 
-private val EDIT_SHORT_MONTHS = listOf(
-    "jan", "fev", "mar", "abr", "mai", "jun",
-    "jul", "ago", "set", "out", "nov", "dez"
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditTransactionSheet(
     transaction: TransactionEntity,
     categoriesWithSubcategories: List<CategoryWithSubcategories>,
     hideValues: Boolean,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     suggestedKeyword: String,
     hasExactKeywordRule: Boolean,
     onSave: (
@@ -151,12 +156,12 @@ fun EditTransactionSheet(
     LaunchedEffect(selectedCategoryGroup?.category?.id) {
         val currentIsValid = sortedSubcategories.any { it.id == selectedSubcategoryId }
         if (!currentIsValid) {
-            selectedSubcategoryId = sortedSubcategories
-                .firstOrNull { it.name.equals("Outros", ignoreCase = true) }?.id
-                ?: sortedSubcategories.firstOrNull()?.id
+            selectedSubcategoryId = sortedSubcategories.findFallbackSubcategoryId()
         }
     }
 
+    val context = LocalContext.current
+    val activeLocale = remember(context) { AppLanguageManager.resolveActiveLocale(context) }
     val categoryListState = rememberLazyListState()
     val subcategoryListState = rememberLazyListState()
 
@@ -180,7 +185,7 @@ fun EditTransactionSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Editar lançamento",
+                text = stringResource(R.string.edit_tx_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
@@ -198,7 +203,10 @@ fun EditTransactionSheet(
                             border = BorderStroke(1.dp, MerakiBorder)
                         ) {
                             Text(
-                                text = "Capturado via ${PendingViewModel.bankDisplayName(transaction.sourcePackage)}",
+                                text = stringResource(
+                                    R.string.transactions_captured_via,
+                                    PendingViewModel.bankDisplayName(transaction.sourcePackage, activeLocale)
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MerakiTextSecondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -211,7 +219,7 @@ fun EditTransactionSheet(
                             color = MerakiAcidLime.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "Gasto dividido",
+                                text = stringResource(R.string.dashboard_split_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MerakiAcidLime,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -227,7 +235,11 @@ fun EditTransactionSheet(
                             color = MerakiAcidLime.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "Parcela ${transaction.installmentNumber}/${transaction.installmentTotal}",
+                                text = stringResource(
+                                    R.string.transactions_installment_badge,
+                                    transaction.installmentNumber,
+                                    transaction.installmentTotal
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MerakiAcidLime,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -241,7 +253,7 @@ fun EditTransactionSheet(
                             border = BorderStroke(1.dp, MerakiBorder)
                         ) {
                             Text(
-                                text = "Despesa fixa",
+                                text = stringResource(R.string.transactions_recurring_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MerakiTextSecondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -254,7 +266,8 @@ fun EditTransactionSheet(
             CurrencyInputField(
                 amountCents = amountCents,
                 onAmountCentsChange = { amountCents = it },
-                label = "Valor",
+                currency = currency,
+                label = stringResource(R.string.common_amount),
                 isHero = true
             )
 
@@ -263,7 +276,7 @@ fun EditTransactionSheet(
                 onValueChange = { merchantName = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Onde / Descrição") },
+                label = { Text(stringResource(R.string.add_tx_where_label)) },
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Next,
                     capitalization = KeyboardCapitalization.Sentences
@@ -284,7 +297,7 @@ fun EditTransactionSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Categoria",
+                    text = stringResource(R.string.common_category),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -311,7 +324,7 @@ fun EditTransactionSheet(
             if (sortedSubcategories.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Subcategoria",
+                        text = stringResource(R.string.common_subcategory),
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiTextSecondary
                     )
@@ -336,7 +349,7 @@ fun EditTransactionSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Data",
+                    text = stringResource(R.string.common_date),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -346,7 +359,7 @@ fun EditTransactionSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     EditChoiceChip(
-                        label = "Hoje",
+                        label = stringResource(R.string.common_today),
                         isSelected = isToday,
                         onClick = {
                             clearKeyboard()
@@ -354,7 +367,7 @@ fun EditTransactionSheet(
                         }
                     )
                     EditChoiceChip(
-                        label = "Ontem",
+                        label = stringResource(R.string.common_yesterday),
                         isSelected = isYesterday,
                         onClick = {
                             clearKeyboard()
@@ -364,9 +377,9 @@ fun EditTransactionSheet(
                     Spacer(modifier = Modifier.weight(1f))
                     EditChoiceChip(
                         label = if (!isToday && !isYesterday) {
-                            "%02d %s".format(Locale.US, selectedDate.dayOfMonth, EDIT_SHORT_MONTHS[selectedDate.monthValue - 1])
+                            formatShortChipDate(selectedDate.dayOfMonth, selectedDate.monthValue)
                         } else {
-                            "Outra"
+                            stringResource(R.string.common_other_date)
                         },
                         isSelected = !isToday && !isYesterday,
                         leadingIcon = Icons.Rounded.CalendarToday,
@@ -377,7 +390,14 @@ fun EditTransactionSheet(
                     )
                 }
                 Text(
-                    text = formatEditDateLabel(selectedDate, today, yesterday),
+                    text = formatEditDateLabel(
+                        date = selectedDate,
+                        today = today,
+                        yesterday = yesterday,
+                        todayLabel = stringResource(R.string.common_today),
+                        yesterdayLabel = stringResource(R.string.common_yesterday),
+                        locale = activeLocale
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MerakiTextSecondary
                 )
@@ -388,7 +408,7 @@ fun EditTransactionSheet(
                 onValueChange = { notes = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Observação (opcional)") },
+                label = { Text(stringResource(R.string.common_notes_optional)) },
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Done,
                     capitalization = KeyboardCapitalization.Sentences
@@ -413,7 +433,7 @@ fun EditTransactionSheet(
                 selectedCategoryGroup != null
 
             MerakiPillButton(
-                text = "Salvar alterações",
+                text = stringResource(R.string.common_save_changes),
                 enabled = canSave,
                 onClick = {
                     val categoryId = selectedCategoryGroup?.category?.id ?: return@MerakiPillButton
@@ -442,7 +462,7 @@ fun EditTransactionSheet(
             )
 
             MerakiPillButton(
-                text = "Dividir gasto (Split)",
+                text = stringResource(R.string.edit_tx_split_cta),
                 variant = MerakiButtonVariant.Secondary,
                 leadingIcon = Icons.AutoMirrored.Rounded.CallSplit,
                 onClick = {
@@ -454,7 +474,7 @@ fun EditTransactionSheet(
 
             if (!hasExactKeywordRule && suggestedKeyword.isNotBlank() && selectedCategoryGroup != null) {
                 MerakiPillButton(
-                    text = "Criar regra automática (\"$suggestedKeyword\")",
+                    text = stringResource(R.string.edit_tx_create_rule_cta, suggestedKeyword),
                     variant = MerakiButtonVariant.Secondary,
                     leadingIcon = Icons.Rounded.AutoAwesome,
                     onClick = {
@@ -481,7 +501,7 @@ fun EditTransactionSheet(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Excluir lançamento",
+                    text = stringResource(R.string.edit_tx_delete_cta),
                     color = MerakiAlertCritical
                 )
             }
@@ -506,12 +526,12 @@ fun EditTransactionSheet(
                         showDatePicker = false
                     }
                 ) {
-                    Text("Confirmar", color = MerakiAcidLime)
+                    Text(stringResource(R.string.common_confirm), color = MerakiAcidLime)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancelar", color = MerakiTextSecondary)
+                    Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
                 }
             }
         ) {
@@ -539,6 +559,7 @@ fun EditTransactionSheet(
             merchantName = transaction.merchantName,
             amountCents = transaction.amountCents,
             hideValues = hideValues,
+            currency = currency,
             installmentNumber = transaction.installmentNumber,
             installmentTotal = transaction.installmentTotal,
             onConfirm = {
@@ -598,17 +619,25 @@ private fun EditChoiceChip(
 private fun formatEditDateLabel(
     date: LocalDate,
     today: LocalDate,
-    yesterday: LocalDate
+    yesterday: LocalDate,
+    todayLabel: String,
+    yesterdayLabel: String,
+    locale: Locale
 ): String {
-    val formatted = "%02d %s %04d".format(
-        Locale.US,
-        date.dayOfMonth,
-        EDIT_SHORT_MONTHS[date.monthValue - 1],
-        date.year
+    val isPt = AppLanguage.isPortuguese(locale)
+    val shortMonth = BillingCycleCalculator.formatShortMonth(
+        monthNumber = date.monthValue,
+        locale = locale,
+        capitalized = !isPt
     )
+    val formatted = if (isPt) {
+        "%02d %s %04d".format(Locale.US, date.dayOfMonth, shortMonth, date.year)
+    } else {
+        "%s %02d, %04d".format(Locale.US, shortMonth, date.dayOfMonth, date.year)
+    }
     return when (date) {
-        today -> "Hoje · $formatted"
-        yesterday -> "Ontem · $formatted"
+        today -> "$todayLabel · $formatted"
+        yesterday -> "$yesterdayLabel · $formatted"
         else -> formatted
     }
 }

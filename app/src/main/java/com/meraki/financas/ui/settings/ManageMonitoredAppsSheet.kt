@@ -1,5 +1,9 @@
 package com.meraki.financas.ui.settings
 
+import androidx.compose.ui.res.stringResource
+import com.meraki.financas.R
+import com.meraki.financas.ui.util.labelRes
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,12 +116,16 @@ fun ManageMonitoredAppsSheet(
         ) {
             Column {
                 Text(
-                    text = "Apps monitorados (Whitelist)",
+                    text = stringResource(R.string.settings_monitored_apps_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = MerakiTextPrimary
                 )
                 Text(
-                    text = "$activeBanksCount banco(s) oficial(is) e ${customPackages.size} pacote(s) adicional(is) ativos",
+                    text = stringResource(
+                        R.string.monitored_apps_summary,
+                        activeBanksCount,
+                        customPackages.size
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MerakiTextSecondary
                 )
@@ -128,7 +136,7 @@ fun ManageMonitoredAppsSheet(
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("Buscar banco ou carteira...") },
+                placeholder = { Text(stringResource(R.string.monitored_apps_search_placeholder)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -141,7 +149,7 @@ fun ManageMonitoredAppsSheet(
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Limpar busca",
+                                contentDescription = stringResource(R.string.transactions_clear_search),
                                 tint = MerakiTextSecondary
                             )
                         }
@@ -170,7 +178,7 @@ fun ManageMonitoredAppsSheet(
                     if (banksInGroup.isNotEmpty()) {
                         item(key = "header_${category.name}") {
                             Text(
-                                text = category.labelPtBr,
+                                text = stringResource(category.labelRes()),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MerakiAcidLime,
                                 modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
@@ -225,7 +233,7 @@ fun ManageMonitoredAppsSheet(
                 if (customPackages.isNotEmpty()) {
                     item(key = "header_custom") {
                         Text(
-                            text = "Pacotes personalizados",
+                            text = stringResource(R.string.monitored_apps_custom_header),
                             style = MaterialTheme.typography.labelMedium,
                             color = MerakiAcidLime,
                             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
@@ -251,7 +259,7 @@ fun ManageMonitoredAppsSheet(
                                         color = MerakiTextPrimary
                                     )
                                     Text(
-                                        text = "Package adicionado manualmente",
+                                        text = stringResource(R.string.monitored_apps_custom_subtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MerakiTextSecondary
                                     )
@@ -259,7 +267,7 @@ fun ManageMonitoredAppsSheet(
                                 IconButton(onClick = { onRemoveCustomPackage(pkg) }) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Remover pacote",
+                                        contentDescription = stringResource(R.string.monitored_apps_remove_package_desc),
                                         tint = MerakiTextSecondary,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -273,7 +281,7 @@ fun ManageMonitoredAppsSheet(
             HorizontalDivider(color = MerakiBorder)
 
             Text(
-                text = "Adicionar app pelo package Android",
+                text = stringResource(R.string.monitored_apps_add_custom_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = MerakiTextSecondary
             )
@@ -288,7 +296,7 @@ fun ManageMonitoredAppsSheet(
                     onValueChange = { customPackageInput = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("ex.: br.com.meubanco") },
+                    placeholder = { Text(stringResource(R.string.monitored_apps_custom_placeholder)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
                         onDone = {
@@ -331,7 +339,7 @@ fun ManageMonitoredAppsSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = "Adicionar pacote",
+                            contentDescription = stringResource(R.string.monitored_apps_add_package_desc),
                             tint = MerakiOnAcidLime
                         )
                     }
@@ -339,7 +347,7 @@ fun ManageMonitoredAppsSheet(
             }
 
             MerakiPillButton(
-                text = "Concluir",
+                text = stringResource(R.string.common_done),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth()
             )

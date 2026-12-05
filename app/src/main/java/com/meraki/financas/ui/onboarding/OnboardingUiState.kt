@@ -2,9 +2,13 @@ package com.meraki.financas.ui.onboarding
 
 import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.domain.model.BankCategory
+import com.meraki.financas.domain.model.BillingCycleMode
 import com.meraki.financas.domain.model.BudgetTemplates
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.SupportedBankCatalog
+import com.meraki.financas.domain.model.SupportedCurrency
+import com.meraki.financas.ui.util.UiText
+import java.time.LocalDate
 
 data class IncomeDraft(
     val localId: Int,
@@ -24,7 +28,7 @@ data class CategoryAllocationDraft(
 data class MonitoredBankOption(
     val id: String,
     val displayName: String,
-    val subtitle: String,
+    val packageSummary: String,
     val category: BankCategory,
     val packages: Set<String>
 ) {
@@ -40,13 +44,17 @@ data class OnboardingUiState(
     val incomeDrafts: List<IncomeDraft> = listOf(
         IncomeDraft(localId = 1, name = "Salário", amountCents = 0L)
     ),
+    val currency: SupportedCurrency = SupportedCurrency.BRL,
     val billingCycleStartDay: Int = BudgetPreferences.DEFAULT_BILLING_CYCLE_START_DAY,
+    val billingCycleMode: BillingCycleMode = BillingCycleMode.FIXED_DAY,
+    val billingCycleBusinessDay: Int = BudgetPreferences.DEFAULT_BILLING_CYCLE_BUSINESS_DAY,
+    val currentDate: LocalDate = LocalDate.now(),
     val selectedTemplateId: String = BudgetTemplates.MERAKI_DEFAULT.id,
     val hasCustomTemplateSelected: Boolean = false,
     val categoryDrafts: List<CategoryAllocationDraft> = emptyList(),
     val monitoredPackages: Set<String> = BudgetPreferences.DEFAULT_MONITORED_PACKAGES,
     val isNotificationAccessGranted: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: UiText? = null
 ) {
     val totalIncomeCents: Long
         get() = incomeDrafts.sumOf { it.amountCents.coerceAtLeast(0L) }
@@ -73,7 +81,7 @@ data class OnboardingUiState(
             MonitoredBankOption(
                 id = bank.id,
                 displayName = bank.displayName,
-                subtitle = "${bank.category.labelPtBr} · $packageDetail",
+                packageSummary = packageDetail,
                 category = bank.category,
                 packages = bank.packages
             )

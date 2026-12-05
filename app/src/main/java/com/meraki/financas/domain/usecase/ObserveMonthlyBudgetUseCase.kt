@@ -1,6 +1,7 @@
 package com.meraki.financas.domain.usecase
 
 import com.meraki.financas.data.local.entity.CategoryEntity
+import com.meraki.financas.data.preferences.BudgetSettings
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.BudgetAlertLevel
@@ -8,93 +9,145 @@ import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.MonthlyBudgetOverview
 import com.meraki.financas.domain.util.BillingCycleCalculator
+import com.meraki.financas.domain.util.BillingCyclePeriod
+import com.meraki.financas.domain.util.CurrentDateProvider
 import com.meraki.financas.domain.util.CyclePaceCalculator
+import com.meraki.financas.domain.util.CyclePaceInfo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveMonthlyBudgetUseCase(
     private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val currentDateProvider: CurrentDateProvider? = null,
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     operator fun invoke(
-        referenceDate: LocalDate = dateProvider()
+        referenceDate: LocalDate = currentDateProvider?.today() ?: dateProvider()
     ): Flow<MonthlyBudgetOverview> {
-        return budgetRepository.settingsFlow.flatMapLatest { settings ->
+        val todayFlow = currentDateProvider?.currentDate ?: flowOf(dateProvider())
+        return combine(budgetRepository.settingsFlow, todayFlow) { settings, today ->
+            settings to today
+        }.flatMapLatest { (settings, today) ->
             val zoneId = zoneIdProvider()
             val period = BillingCycleCalculator.calculate(
                 referenceDate = referenceDate,
                 billingCycleStartDay = settings.billingCycleStartDay,
-                zoneId = zoneId
+                zoneId = zoneId,
+                mode = settings.billingCycleMode,
+                businessDay = settings.billingCycleBusinessDay,
+                locale = localeProvider()
             )
             val cyclePace = CyclePaceCalculator.calculate(
                 period = period,
-                today = dateProvider(),
+                today = today,
                 zoneId = zoneId
             )
-
-            combine(
-                budgetRepository.observeTotalActiveIncomeCents(),
-                budgetRepository.observeCategories(),
-                transactionRepository.observeConfirmedInPeriod(
-                    startMillis = period.startMillis,
-                    endMillis = period.endMillis
-                ),
-                transactionRepository.observePendingCount()
-            ) { totalIncomeCents, categories, confirmedTransactions, pendingCount ->
-                val spentByCategory = confirmedTransactions
-                    .filter { it.categoryId != null }
-                    .groupBy { it.categoryId!! }
-                    .mapValues { (_, items) -> items.sumOf { it.amountCents } }
-
-                val categorySummaries = categories.map { category ->
-                    buildCategorySummary(
-                        category = category,
-                        totalIncomeCents = totalIncomeCents,
-                        spentCents = spentByCategory[category.id] ?: 0L,
-                        warningThresholdPercent = settings.warningThresholdPercent
-                    )
-                }
-
-                val totalSpentCents = confirmedTransactions.sumOf { it.amountCents }
-                val remainingCents = totalIncomeCents - totalSpentCents
-                val overallUsagePercent = if (totalIncomeCents > 0L) {
-                    (totalSpentCents.toDouble() * 100.0) / totalIncomeCents.toDouble()
-                } else {
-                    0.0
-                }
-                val expenseCategories = categorySummaries.filter {
-                    it.category.type == CategoryType.EXPENSE
-                }
-                val suggestedDailyExpenseCents = if (cyclePace.isCurrentCycle && expenseCategories.isNotEmpty()) {
-                    CyclePaceCalculator.computeSuggestedDailyBudgetCents(
-                        remainingExpenseCents = expenseCategories.sumOf { it.remainingCents },
-                        daysRemaining = cyclePace.daysRemaining
-                    )
-                } else {
-                    null
-                }
-
-                MonthlyBudgetOverview(
-                    period = period,
-                    totalIncomeCents = totalIncomeCents,
-                    totalSpentCents = totalSpentCents,
-                    remainingCents = remainingCents,
-                    overallUsagePercent = overallUsagePercent,
-                    categories = categorySummaries,
-                    pendingCount = pendingCount,
-                    cyclePace = cyclePace,
-                    suggestedDailyExpenseCents = suggestedDailyExpenseCents
-                )
-            }
+            observePeriodOverview(
+                period = period,
+                cyclePace = cyclePace,
+                settings = settings
+            )
         }
     }
+
+    fun observeForOffset(monthOffset: Int): Flow<MonthlyBudgetOverview> {
+        val todayFlow = currentDateProvider?.currentDate ?: flowOf(dateProvider())
+        return combine(budgetRepository.settingsFlow, todayFlow) { settings, today ->
+            settings to today
+        }.flatMapLatest { (settings, today) ->
+            val zoneId = zoneIdProvider()
+            val period = BillingCycleCalculator.calculateForOffset(
+                today = today,
+                monthOffset = monthOffset,
+                mode = settings.billingCycleMode,
+                fixedDay = settings.billingCycleStartDay,
+                businessDay = settings.billingCycleBusinessDay,
+                zoneId = zoneId,
+                locale = localeProvider()
+            )
+            val cyclePace = CyclePaceCalculator.calculate(
+                period = period,
+                today = today,
+                zoneId = zoneId
+            )
+            observePeriodOverview(
+                period = period,
+                cyclePace = cyclePace,
+                settings = settings
+            )
+        }
+    }
+
+    internal fun observePeriodOverview(
+        period: BillingCyclePeriod,
+        cyclePace: CyclePaceInfo,
+        settings: BudgetSettings
+    ): Flow<MonthlyBudgetOverview> =
+        combine(
+            budgetRepository.observeTotalActiveIncomeCents(),
+            budgetRepository.observeCategories(),
+            transactionRepository.observeConfirmedInPeriod(
+                startMillis = period.startMillis,
+                endMillis = period.endMillis
+            ),
+            transactionRepository.observePendingCount()
+        ) { totalIncomeCents, categories, confirmedTransactions, pendingCount ->
+            val spentByCategory = confirmedTransactions
+                .filter { it.categoryId != null }
+                .groupBy { it.categoryId!! }
+                .mapValues { (_, items) -> items.sumOf { it.amountCents } }
+
+            val categorySummaries = categories.map { category ->
+                buildCategorySummary(
+                    category = category,
+                    totalIncomeCents = totalIncomeCents,
+                    spentCents = spentByCategory[category.id] ?: 0L,
+                    warningThresholdPercent = settings.warningThresholdPercent
+                )
+            }
+
+            val totalSpentCents = confirmedTransactions.sumOf { it.amountCents }
+            val remainingCents = totalIncomeCents - totalSpentCents
+            val overallUsagePercent = if (totalIncomeCents > 0L) {
+                (totalSpentCents.toDouble() * 100.0) / totalIncomeCents.toDouble()
+            } else {
+                0.0
+            }
+            val expenseCategories = categorySummaries.filter {
+                it.category.type == CategoryType.EXPENSE
+            }
+            val suggestedDailyExpenseCents = if (cyclePace.isCurrentCycle && expenseCategories.isNotEmpty()) {
+                CyclePaceCalculator.computeSuggestedDailyBudgetCents(
+                    remainingExpenseCents = expenseCategories.sumOf { it.remainingCents },
+                    daysRemaining = cyclePace.daysRemaining
+                )
+            } else {
+                null
+            }
+
+            MonthlyBudgetOverview(
+                period = period,
+                totalIncomeCents = totalIncomeCents,
+                totalSpentCents = totalSpentCents,
+                remainingCents = remainingCents,
+                overallUsagePercent = overallUsagePercent,
+                categories = categorySummaries,
+                pendingCount = pendingCount,
+                cyclePace = cyclePace,
+                suggestedDailyExpenseCents = suggestedDailyExpenseCents,
+                currency = settings.currency
+            )
+        }
 
     private fun buildCategorySummary(
         category: CategoryEntity,

@@ -1,0 +1,6 @@
+Meraki Finance v1.0.0:
+• Complete bilingual support (English default & Brazilian Portuguese) with an instant in-app language picker and Android per-app language settings.
+• Smart salary billing cycles: fixed day (1–28), Nth business day (including 5th business day shortcut), or last business day.
+• Multi-currency support: BRL, USD, EUR, and GBP across charts, widgets, CSV, and A4 PDF reports.
+• Expanded bilingual notification parser adding Wise and Revolut alongside Brazilian banks and digital wallets.
+• Clear opt-in notification privacy disclosure before system settings, About privacy guarantees, and full F-Droid FOSS metadata.

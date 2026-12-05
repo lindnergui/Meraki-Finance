@@ -1,5 +1,10 @@
 package com.meraki.financas.ui.settings
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.meraki.financas.R
+import com.meraki.financas.ui.util.AppLanguageManager
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -106,7 +111,7 @@ fun EditProfileSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Perfil & Aparência",
+                text = stringResource(R.string.edit_profile_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
@@ -115,6 +120,7 @@ fun EditProfileSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val activeLocale = AppLanguageManager.resolveActiveLocale(LocalContext.current)
                 UserAvatarBadge(
                     userName = userName,
                     badgeKey = selectedBadge,
@@ -122,12 +128,12 @@ fun EditProfileSheet(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = GreetingFormatter.formatGreeting(19, userName),
+                    text = GreetingFormatter.formatGreeting(19, userName, locale = activeLocale),
                     style = MaterialTheme.typography.titleSmall,
                     color = MerakiTextPrimary
                 )
                 Text(
-                    text = "Salvo apenas neste dispositivo",
+                    text = stringResource(R.string.edit_profile_device_only),
                     style = MaterialTheme.typography.labelSmall,
                     color = MerakiTextSecondary
                 )
@@ -140,9 +146,9 @@ fun EditProfileSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Como você quer ser chamado?") },
-                placeholder = { Text("Ex.: Guilherme") },
-                supportingText = { Text("Opcional · até 30 caracteres") },
+                label = { Text(stringResource(R.string.onboarding_name_label)) },
+                placeholder = { Text(stringResource(R.string.onboarding_name_placeholder)) },
+                supportingText = { Text(stringResource(R.string.edit_profile_name_supporting)) },
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Done,
                     capitalization = KeyboardCapitalization.Words
@@ -171,7 +177,7 @@ fun EditProfileSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Estilo do avatar",
+                    text = stringResource(R.string.edit_profile_avatar_style),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -221,8 +227,15 @@ fun EditProfileSheet(
 
                                     else -> {}
                                 }
+                                val badgeLabelRes = when (option.key) {
+                                    BudgetPreferences.AVATAR_BADGE_MONOGRAM -> R.string.avatar_badge_monogram
+                                    BudgetPreferences.AVATAR_BADGE_LEAF -> R.string.avatar_badge_leaf
+                                    BudgetPreferences.AVATAR_BADGE_BOLT -> R.string.avatar_badge_bolt
+                                    BudgetPreferences.AVATAR_BADGE_STAR -> R.string.avatar_badge_star
+                                    else -> R.string.avatar_badge_initials
+                                }
                                 Text(
-                                    text = option.label,
+                                    text = stringResource(badgeLabelRes),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                     ),
@@ -235,7 +248,7 @@ fun EditProfileSheet(
             }
 
             MerakiPillButton(
-                text = "Salvar perfil",
+                text = stringResource(R.string.edit_profile_save_cta),
                 onClick = {
                     focusManager.clearFocus()
                     keyboardController?.hide()

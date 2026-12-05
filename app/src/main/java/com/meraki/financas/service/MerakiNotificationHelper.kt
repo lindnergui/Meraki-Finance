@@ -15,7 +15,9 @@ import com.meraki.financas.MainActivity
 import com.meraki.financas.R
 import com.meraki.financas.domain.model.BudgetAlertEvent
 import com.meraki.financas.domain.model.BudgetAlertLevel
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.ui.util.AppLanguageManager
 
 class MerakiNotificationHelper(
     private val context: Context
@@ -27,23 +29,24 @@ class MerakiNotificationHelper(
     }
 
     fun ensureChannelsCreated() {
-        val systemManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val localized = AppLanguageManager.localizedContext(context)
+        val systemManager = localized.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
 
         val pendingChannel = NotificationChannel(
             CHANNEL_PENDING_ID,
-            "Gastos pendentes",
+            localized.getString(R.string.notification_channel_pending_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Notificações discretas quando um gasto capturado precisa de categorização."
+            description = localized.getString(R.string.notification_channel_pending_desc)
         }
 
         val alertsChannel = NotificationChannel(
             CHANNEL_ALERTS_ID,
-            "Alertas de orçamento",
+            localized.getString(R.string.notification_channel_alerts_name),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Avisos quando uma categoria de gastos atinge 80% ou 100% do limite."
+            description = localized.getString(R.string.notification_channel_alerts_desc)
         }
 
         systemManager.createNotificationChannel(pendingChannel)
@@ -53,11 +56,13 @@ class MerakiNotificationHelper(
     fun notifyPendingTransaction(
         transactionId: Long,
         merchantName: String,
-        amountCents: Long
+        amountCents: Long,
+        currency: SupportedCurrency = SupportedCurrency.BRL
     ) {
         if (!hasNotificationPermission()) return
 
         ensureChannelsCreated()
+        val localized = AppLanguageManager.localizedContext(context)
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -70,12 +75,12 @@ class MerakiNotificationHelper(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val formattedAmount = CurrencyFormatter.formatCents(amountCents)
-        val contentText = "$formattedAmount em $merchantName — toque para categorizar"
+        val formattedAmount = CurrencyFormatter.formatCents(amountCents, currency)
+        val contentText = localized.getString(R.string.notification_pending_text, formattedAmount, merchantName)
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_PENDING_ID)
+        val notification = NotificationCompat.Builder(localized, CHANNEL_PENDING_ID)
             .setSmallIcon(R.drawable.ic_notification_meraki)
-            .setContentTitle("Novo gasto pendente")
+            .setContentTitle(localized.getString(R.string.notification_pending_title))
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -128,18 +133,20 @@ class MerakiNotificationHelper(
     }
 
     private fun buildBudgetAlertCopy(event: BudgetAlertEvent): Pair<String, String>? {
-        val percentText = CurrencyFormatter.formatPercentage(event.usagePercent, decimals = 0)
-        val spentText = CurrencyFormatter.formatCents(event.spentCents)
-        val limitText = CurrencyFormatter.formatCents(event.allocatedCents)
+        val localized = AppLanguageManager.localizedContext(context)
+        val activeLocale = AppLanguageManager.resolveActiveLocale(localized)
+        val percentText = CurrencyFormatter.formatPercentage(event.usagePercent, decimals = 0, locale = activeLocale)
+        val spentText = CurrencyFormatter.formatCents(event.spentCents, event.currency)
+        val limitText = CurrencyFormatter.formatCents(event.allocatedCents, event.currency)
 
         return when (event.alertLevel) {
             BudgetAlertLevel.WARNING_80 ->
-                "Atenção ao limite: ${event.categoryName}" to
-                    "Você já usou $percentText ($spentText de $limitText) neste mês."
+                localized.getString(R.string.notification_budget_warning_title, event.categoryName) to
+                    localized.getString(R.string.notification_budget_warning_text, percentText, spentText, limitText)
 
             BudgetAlertLevel.EXCEEDED_100 ->
-                "Limite atingido: ${event.categoryName}" to
-                    "Orçamento ultrapassado: $spentText de $limitText ($percentText)."
+                localized.getString(R.string.notification_budget_exceeded_title, event.categoryName) to
+                    localized.getString(R.string.notification_budget_exceeded_text, spentText, limitText, percentText)
 
             else -> null
         }

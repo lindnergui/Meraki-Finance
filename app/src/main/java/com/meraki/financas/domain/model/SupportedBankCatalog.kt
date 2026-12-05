@@ -3,7 +3,8 @@ package com.meraki.financas.domain.model
 enum class BankCategory(val labelPtBr: String) {
     DIGITAL("Bancos Digitais"),
     TRADITIONAL("Bancos Tradicionais"),
-    WALLET("Carteiras e Pagamentos")
+    WALLET("Carteiras e Pagamentos"),
+    INTERNATIONAL("Global / Internacional")
 }
 
 data class SupportedBankApp(
@@ -149,6 +150,55 @@ object SupportedBankCatalog {
             displayName = "Samsung Wallet",
             category = BankCategory.WALLET,
             packages = setOf(SAMSUNG_WALLET_PACKAGE)
+        ),
+        // Global / Internacional
+        SupportedBankApp(
+            id = "wise",
+            displayName = "Wise",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("com.transferwise.android")
+        ),
+        SupportedBankApp(
+            id = "revolut",
+            displayName = "Revolut",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("com.revolut.revolut")
+        ),
+        SupportedBankApp(
+            id = "paypal",
+            displayName = "PayPal",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("com.paypal.android.p2pmobile")
+        ),
+        SupportedBankApp(
+            id = "n26",
+            displayName = "N26",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("de.number26.android")
+        ),
+        SupportedBankApp(
+            id = "monzo",
+            displayName = "Monzo",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("co.uk.getmondo")
+        ),
+        SupportedBankApp(
+            id = "chase",
+            displayName = "Chase",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("com.chase.sig.android")
+        ),
+        SupportedBankApp(
+            id = "bofa",
+            displayName = "Bank of America",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("com.infonow.bofa")
+        ),
+        SupportedBankApp(
+            id = "citi",
+            displayName = "Citi",
+            category = BankCategory.INTERNATIONAL,
+            packages = setOf("com.citi.citimobile")
         )
     )
 

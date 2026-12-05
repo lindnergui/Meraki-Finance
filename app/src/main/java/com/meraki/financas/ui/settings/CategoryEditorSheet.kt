@@ -56,14 +56,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.SubcategoryEntity
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MerakiPillButton
@@ -76,6 +80,7 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,8 +121,12 @@ fun CategoryEditorSheet(
     var initialPercentage by remember(editorState) { mutableIntStateOf(editorState.initialPercentage) }
 
     var newSubcategoryText by remember { mutableStateOf("") }
-    val draftSubcategories = remember(editorState) {
-        mutableStateListOf("Outros")
+    val context = LocalContext.current
+    val defaultOtherLabel = remember(context) {
+        if (AppLanguage.isPortuguese(AppLanguageManager.resolveActiveLocale(context))) "Outros" else "Other"
+    }
+    val draftSubcategories = remember(editorState, defaultOtherLabel) {
+        mutableStateListOf(defaultOtherLabel)
     }
     var subcategoryToRename by remember { mutableStateOf<SubcategoryEntity?>(null) }
 
@@ -139,7 +148,9 @@ fun CategoryEditorSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = if (isCreating) "Nova categoria" else "Editar categoria",
+                text = stringResource(
+                    if (isCreating) R.string.category_editor_new_title else R.string.category_editor_edit_title
+                ),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
@@ -149,8 +160,8 @@ fun CategoryEditorSheet(
                 onValueChange = { name = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Nome da categoria") },
-                placeholder = { Text("Ex.: Alimentação, Casa, Viagens") },
+                label = { Text(stringResource(R.string.category_editor_name_label)) },
+                placeholder = { Text(stringResource(R.string.category_editor_name_placeholder)) },
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Done,
                     capitalization = KeyboardCapitalization.Words
@@ -172,7 +183,7 @@ fun CategoryEditorSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Tipo de regra",
+                    text = stringResource(R.string.category_editor_rule_type),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -181,8 +192,8 @@ fun CategoryEditorSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TypeChoiceChip(
-                        label = "Teto de gasto",
-                        subtitle = "Alerta 80% / 100%",
+                        label = stringResource(R.string.common_cap_full_label),
+                        subtitle = stringResource(R.string.category_editor_cap_subtitle),
                         isSelected = selectedType == CategoryType.EXPENSE,
                         onClick = {
                             clearKeyboard()
@@ -191,8 +202,8 @@ fun CategoryEditorSheet(
                         modifier = Modifier.weight(1f)
                     )
                     TypeChoiceChip(
-                        label = "Meta de aporte",
-                        subtitle = "Objetivo positivo",
+                        label = stringResource(R.string.common_goal_full_label),
+                        subtitle = stringResource(R.string.category_editor_goal_subtitle),
                         isSelected = selectedType == CategoryType.GOAL,
                         onClick = {
                             clearKeyboard()
@@ -211,7 +222,7 @@ fun CategoryEditorSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Porcentagem inicial",
+                            text = stringResource(R.string.category_editor_allocation_label),
                             style = MaterialTheme.typography.labelMedium,
                             color = MerakiTextSecondary
                         )
@@ -234,7 +245,7 @@ fun CategoryEditorSheet(
                         )
                     )
                     Text(
-                        text = "As demais categorias serão rebalanceadas automaticamente para fechar 100%.",
+                        text = stringResource(R.string.category_editor_rebalance_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MerakiTextSecondary
                     )
@@ -243,7 +254,7 @@ fun CategoryEditorSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Cor da categoria",
+                    text = stringResource(R.string.category_editor_color_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -265,7 +276,7 @@ fun CategoryEditorSheet(
                             border = if (isDefault) null else BorderStroke(1.dp, MerakiBorder)
                         ) {
                             Text(
-                                text = "Padrão",
+                                text = stringResource(R.string.category_editor_color_default),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isDefault) MerakiOnAcidLime else MerakiTextPrimary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
@@ -299,7 +310,7 @@ fun CategoryEditorSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Ícone",
+                    text = stringResource(R.string.category_editor_icon_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MerakiTextSecondary
                 )
@@ -312,6 +323,7 @@ fun CategoryEditorSheet(
                         ) {
                             rowItems.forEach { iconOption ->
                                 val isSelected = selectedIconKey == iconOption.key
+                                val iconLabel = stringResource(iconOption.labelRes)
                                 Surface(
                                     onClick = {
                                         clearKeyboard()
@@ -336,12 +348,12 @@ fun CategoryEditorSheet(
                                     ) {
                                         Icon(
                                             imageVector = iconOption.icon,
-                                            contentDescription = iconOption.label,
+                                            contentDescription = iconLabel,
                                             tint = if (isSelected) effectiveAccentColor else MerakiTextSecondary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Text(
-                                            text = iconOption.label,
+                                            text = iconLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (isSelected) MerakiTextPrimary else MerakiTextSecondary,
                                             maxLines = 1,
@@ -359,7 +371,7 @@ fun CategoryEditorSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Subcategorias",
+                    text = stringResource(R.string.category_editor_subcategories_label),
                     style = MaterialTheme.typography.titleSmall,
                     color = MerakiTextPrimary
                 )
@@ -374,8 +386,8 @@ fun CategoryEditorSheet(
                         onValueChange = { newSubcategoryText = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        label = { Text("Nova subcategoria") },
-                        placeholder = { Text("Ex.: Academia, Farmácia") },
+                        label = { Text(stringResource(R.string.category_editor_new_sub_label)) },
+                        placeholder = { Text(stringResource(R.string.category_editor_new_sub_placeholder)) },
                         keyboardOptions = KeyboardOptions(
                             imeAction = ImeAction.Done,
                             capitalization = KeyboardCapitalization.Words
@@ -432,7 +444,7 @@ fun CategoryEditorSheet(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "Adicionar subcategoria",
+                                contentDescription = stringResource(R.string.category_editor_add_sub_desc),
                                 tint = if (newSubcategoryText.isNotBlank()) {
                                     MerakiOnAcidLime
                                 } else {
@@ -464,7 +476,7 @@ fun CategoryEditorSheet(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Remover",
+                                            contentDescription = stringResource(R.string.common_remove),
                                             tint = MerakiTextSecondary,
                                             modifier = Modifier
                                                 .size(16.dp)
@@ -477,7 +489,7 @@ fun CategoryEditorSheet(
                     }
                 } else if (existingSubcategories.isEmpty()) {
                     Text(
-                        text = "Nenhuma subcategoria cadastrada.",
+                        text = stringResource(R.string.category_editor_empty_sub),
                         style = MaterialTheme.typography.bodySmall,
                         color = MerakiTextSecondary
                     )
@@ -509,7 +521,7 @@ fun CategoryEditorSheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Edit,
-                                                contentDescription = "Renomear subcategoria",
+                                                contentDescription = stringResource(R.string.category_editor_rename_sub_desc),
                                                 tint = MerakiTextSecondary,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -520,7 +532,7 @@ fun CategoryEditorSheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Remover subcategoria",
+                                                contentDescription = stringResource(R.string.category_editor_delete_sub_desc),
                                                 tint = MerakiAlertCritical,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -536,7 +548,9 @@ fun CategoryEditorSheet(
             Spacer(modifier = Modifier.height(4.dp))
 
             MerakiPillButton(
-                text = if (isCreating) "Criar categoria" else "Salvar alterações",
+                text = stringResource(
+                    if (isCreating) R.string.category_editor_create_cta else R.string.common_save_changes
+                ),
                 enabled = name.isNotBlank(),
                 onClick = {
                     clearKeyboard()
@@ -566,7 +580,7 @@ fun CategoryEditorSheet(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Excluir categoria",
+                        text = stringResource(R.string.category_editor_delete_category_cta),
                         color = MerakiAlertCritical
                     )
                 }
@@ -583,7 +597,7 @@ fun CategoryEditorSheet(
             textContentColor = MerakiTextSecondary,
             title = {
                 Text(
-                    text = "Renomear subcategoria",
+                    text = stringResource(R.string.category_editor_rename_sub_title),
                     style = MaterialTheme.typography.titleMedium
                 )
             },
@@ -613,12 +627,12 @@ fun CategoryEditorSheet(
                         }
                     }
                 ) {
-                    Text("Salvar", color = MerakiAcidLime)
+                    Text(stringResource(R.string.common_save), color = MerakiAcidLime)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { subcategoryToRename = null }) {
-                    Text("Cancelar", color = MerakiTextSecondary)
+                    Text(stringResource(R.string.common_cancel), color = MerakiTextSecondary)
                 }
             }
         )

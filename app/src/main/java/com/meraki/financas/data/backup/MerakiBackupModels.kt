@@ -1,6 +1,7 @@
 package com.meraki.financas.data.backup
 
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.BillingCycleMode
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -17,7 +18,10 @@ data class BackupPreferencesDto(
     val lockTimeoutSeconds: Int = 0,
     val blockScreenshots: Boolean = false,
     val customMonitoredPackages: List<String> = emptyList(),
-    val diagnosticsCaptureEnabled: Boolean = false
+    val diagnosticsCaptureEnabled: Boolean = false,
+    val currencyCode: String = BudgetPreferences.DEFAULT_CURRENCY_CODE,
+    val billingCycleMode: String = BillingCycleMode.FIXED_DAY.name,
+    val billingCycleBusinessDay: Int = BudgetPreferences.DEFAULT_BILLING_CYCLE_BUSINESS_DAY
 )
 
 @Serializable

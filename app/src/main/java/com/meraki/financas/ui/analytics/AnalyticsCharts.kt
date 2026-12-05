@@ -33,13 +33,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.MonthlyHistoryPoint
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.CyclePaceCalculator
 import com.meraki.financas.domain.util.CyclePaceInfo
@@ -54,6 +58,7 @@ import com.meraki.financas.ui.theme.MerakiOliveGreen
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
 import kotlin.math.max
 
 private val DONUT_PALETTE = listOf(
@@ -70,6 +75,7 @@ fun BudgetVsActualChart(
     categories: List<CategoryBudgetSummary>,
     cyclePace: CyclePaceInfo? = null,
     hideValues: Boolean = false,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     modifier: Modifier = Modifier
 ) {
     val maxReferenceCents = categories
@@ -84,13 +90,13 @@ fun BudgetVsActualChart(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ChartLegendDot(color = MerakiOliveGreen.copy(alpha = 0.45f), label = "Meta")
-            ChartLegendDot(color = MerakiAcidLime, label = "Realizado")
+            ChartLegendDot(color = MerakiOliveGreen.copy(alpha = 0.45f), label = stringResource(R.string.analytics_legend_target))
+            ChartLegendDot(color = MerakiAcidLime, label = stringResource(R.string.analytics_legend_actual))
         }
 
         if (categories.isEmpty()) {
             Text(
-                text = "Nenhuma categoria configurada.",
+                text = stringResource(R.string.analytics_no_categories),
                 style = MaterialTheme.typography.bodySmall,
                 color = MerakiTextSecondary
             )
@@ -158,7 +164,7 @@ fun BudgetVsActualChart(
                         )
                         if (showFastPaceHint) {
                             Text(
-                                text = "· Ritmo alto",
+                                text = stringResource(R.string.analytics_fast_pace_tag),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MerakiAlertWarning,
                                 maxLines = 1
@@ -167,7 +173,7 @@ fun BudgetVsActualChart(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues)} / ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues)}",
+                        text = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues, currency)} / ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues, currency)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MerakiTextSecondary
                     )
@@ -237,8 +243,10 @@ fun CategoryDonutChart(
     categories: List<CategoryBudgetSummary>,
     totalSpentCents: Long,
     hideValues: Boolean = false,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     modifier: Modifier = Modifier
 ) {
+    val activeLocale = AppLanguageManager.resolveActiveLocale(LocalContext.current)
     val sweepProgress by animateFloatAsState(
         targetValue = 1f,
         animationSpec = tween(durationMillis = 650),
@@ -301,7 +309,7 @@ fun CategoryDonutChart(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Utilizado",
+                    text = stringResource(R.string.analytics_donut_center_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = MerakiTextSecondary
                 )
@@ -309,6 +317,7 @@ fun CategoryDonutChart(
                 MaskedAmountText(
                     amountCents = totalSpentCents,
                     hideValues = hideValues,
+                    currency = currency,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = if (totalSpentCents > 0L) MerakiTextPrimary else MerakiTextSecondary,
                     contentAlignment = Alignment.Center
@@ -356,13 +365,14 @@ fun CategoryDonutChart(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = CurrencyFormatter.formatPercentage(share),
+                            text = CurrencyFormatter.formatPercentage(share, locale = activeLocale),
                             style = MaterialTheme.typography.labelSmall,
                             color = MerakiTextSecondary
                         )
                         MaskedAmountText(
                             amountCents = summary.spentCents,
                             hideValues = hideValues,
+                            currency = currency,
                             style = MaterialTheme.typography.labelMedium,
                             color = MerakiTextPrimary,
                             contentAlignment = Alignment.CenterEnd
@@ -379,6 +389,7 @@ fun SixMonthHistoryChart(
     history: List<MonthlyHistoryPoint>,
     selectedIndex: Int,
     hideValues: Boolean = false,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -406,12 +417,12 @@ fun SixMonthHistoryChart(
             ) {
                 Column {
                     Text(
-                        text = selectedPoint.period.labelPtBr,
+                        text = selectedPoint.period.label,
                         style = MaterialTheme.typography.labelMedium,
                         color = MerakiAcidLime
                     )
                     Text(
-                        text = "Toque nas barras para comparar",
+                        text = stringResource(R.string.analytics_chart_tap_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MerakiTextSecondary
                     )
@@ -419,6 +430,7 @@ fun SixMonthHistoryChart(
                 MaskedAmountText(
                     amountCents = selectedPoint.spentCents,
                     hideValues = hideValues,
+                    currency = currency,
                     style = MaterialTheme.typography.titleMedium,
                     color = MerakiTextPrimary,
                     contentAlignment = Alignment.CenterEnd

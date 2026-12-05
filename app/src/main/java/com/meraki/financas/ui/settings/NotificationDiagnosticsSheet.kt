@@ -29,10 +29,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.domain.diagnostics.DiagnosticStatus
 import com.meraki.financas.domain.diagnostics.NotificationDiagnosticEvent
+import com.meraki.financas.domain.model.AppLanguage
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiPillButton
@@ -45,6 +50,8 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
+import com.meraki.financas.ui.util.labelRes
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -56,14 +63,20 @@ fun NotificationDiagnosticsSheet(
     captureEnabled: Boolean,
     events: List<NotificationDiagnosticEvent>,
     hideValues: Boolean,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     onToggleCapture: (Boolean) -> Unit,
     onCopyReport: () -> Unit,
     onClearEvents: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val timeFormatter = remember {
-        DateTimeFormatter.ofPattern("dd/MM HH:mm:ss", Locale.US)
+    val activeLocale = AppLanguageManager.resolveActiveLocale(LocalContext.current)
+    val isPtBr = AppLanguage.isPortuguese(activeLocale)
+    val timeFormatter = remember(isPtBr) {
+        DateTimeFormatter.ofPattern(
+            if (isPtBr) "dd/MM HH:mm:ss" else "MM/dd HH:mm:ss",
+            Locale.US
+        )
     }
 
     ModalBottomSheet(
@@ -79,7 +92,7 @@ fun NotificationDiagnosticsSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Diagnóstico Local (RAM)",
+                text = stringResource(R.string.diagnostics_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
@@ -98,12 +111,12 @@ fun NotificationDiagnosticsSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Registrar capturas em memória",
+                            text = stringResource(R.string.diagnostics_capture_toggle),
                             style = MaterialTheme.typography.titleSmall,
                             color = MerakiTextPrimary
                         )
                         Text(
-                            text = "Opt-in: guarda até 15 notificações dos apps na whitelist apenas na RAM (zero persistência em disco).",
+                            text = stringResource(R.string.diagnostics_capture_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MerakiTextSecondary
                         )
@@ -128,7 +141,7 @@ fun NotificationDiagnosticsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 MerakiPillButton(
-                    text = "Copiar relatório",
+                    text = stringResource(R.string.diagnostics_copy_report),
                     variant = MerakiButtonVariant.Secondary,
                     leadingIcon = Icons.Rounded.ContentCopy,
                     enabled = events.isNotEmpty(),
@@ -136,7 +149,7 @@ fun NotificationDiagnosticsSheet(
                     modifier = Modifier.weight(1f)
                 )
                 MerakiPillButton(
-                    text = "Limpar",
+                    text = stringResource(R.string.diagnostics_clear_log),
                     variant = MerakiButtonVariant.Secondary,
                     leadingIcon = Icons.Rounded.DeleteSweep,
                     enabled = events.isNotEmpty(),
@@ -152,11 +165,13 @@ fun NotificationDiagnosticsSheet(
                     border = BorderStroke(1.dp, MerakiBorder)
                 ) {
                     Text(
-                        text = if (captureEnabled) {
-                            "Aguardando notificações de apps monitorados ou testes do Simulador..."
-                        } else {
-                            "Ative o interruptor acima quando quiser inspecionar notificações recebidas pelos bancos selecionados."
-                        },
+                        text = stringResource(
+                            if (captureEnabled) {
+                                R.string.diagnostics_empty_active
+                            } else {
+                                R.string.diagnostics_empty_inactive
+                            }
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MerakiTextSecondary,
                         modifier = Modifier
@@ -203,7 +218,7 @@ fun NotificationDiagnosticsSheet(
                                         color = statusColor.copy(alpha = 0.14f)
                                     ) {
                                         Text(
-                                            text = event.status.labelPtBr,
+                                            text = stringResource(event.status.labelRes()),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = statusColor,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -225,7 +240,11 @@ fun NotificationDiagnosticsSheet(
                                 if (event.parsedAmountCents != null && !event.parsedMerchant.isNullOrBlank()) {
                                     val installTag = event.detectedInstallments?.let { " · ${it}x" }.orEmpty()
                                     Text(
-                                        text = "Extraído: ${CurrencyFormatter.formatOrMask(event.parsedAmountCents, hideValues)} · ${event.parsedMerchant}$installTag",
+                                        text = stringResource(
+                                            R.string.diagnostics_parsed_detail,
+                                            CurrencyFormatter.formatOrMask(event.parsedAmountCents, hideValues, currency),
+                                            "${event.parsedMerchant}$installTag"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MerakiAcidLime
                                     )
@@ -251,7 +270,7 @@ fun NotificationDiagnosticsSheet(
 
             Spacer(modifier = Modifier.height(2.dp))
             MerakiPillButton(
-                text = "Fechar",
+                text = stringResource(R.string.common_close),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth()
             )

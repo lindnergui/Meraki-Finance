@@ -1,13 +1,673 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- App Identity, Shortcuts & Home Screen Widgets -->
     <string name="app_name">Meraki Finance</string>
-    <string name="notification_listener_label">Meraki Finance — Leitor Bancário</string>
-    <string name="shortcut_new_expense_short">Novo gasto</string>
-    <string name="shortcut_new_expense_long">Registrar novo gasto</string>
-    <string name="shortcut_pending_short">Ver pendentes</string>
-    <string name="shortcut_pending_long">Ver gastos pendentes</string>
-    <string name="widget_compact_label">Meraki Resumo Compacto</string>
-    <string name="widget_compact_description">Exibe saldo disponível no ciclo atual, barra de progresso, pendentes e atalho rápido (+).</string>
-    <string name="widget_budget_label">Meraki Orçamento do Mês</string>
-    <string name="widget_budget_description">Exibe saldo disponível e progresso detalhado das principais categorias na tela inicial.</string>
+    <string name="notification_listener_label">Meraki Finance — Bank Reader</string>
+    <string name="shortcut_new_expense_short">New expense</string>
+    <string name="shortcut_new_expense_long">Add new expense</string>
+    <string name="shortcut_pending_short">View pending</string>
+    <string name="shortcut_pending_long">View pending expenses</string>
+    <string name="widget_compact_label">Meraki Compact Summary</string>
+    <string name="widget_compact_description">Shows available balance in the current cycle, progress bar, pending count, and quick add (+).</string>
+    <string name="widget_budget_label">Meraki Monthly Budget</string>
+    <string name="widget_budget_description">Shows available balance and detailed progress for your top categories on the home screen.</string>
+
+    <!-- Top-Level Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_pending">Pending</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common Actions & Labels -->
+    <string name="common_back">Back</string>
+    <string name="common_close">Close</string>
+    <string name="common_save">Save</string>
+    <string name="common_save_changes">Save changes</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_confirm">Confirm</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_add">Add</string>
+    <string name="common_remove">Remove</string>
+    <string name="common_done">Done</string>
+    <string name="common_continue">Continue</string>
+    <string name="common_today">Today</string>
+    <string name="common_yesterday">Yesterday</string>
+    <string name="common_other_date">Other</string>
+    <string name="common_amount">Amount</string>
+    <string name="common_category">Category</string>
+    <string name="common_subcategory">Subcategory</string>
+    <string name="common_date">Date</string>
+    <string name="common_notes_optional">Notes (optional)</string>
+    <string name="common_selected">Selected</string>
+    <string name="common_open_source">Open Source</string>
+    <string name="common_day_single">1 day</string>
+    <string name="common_days_plural">%1$d days</string>
+    <string name="common_previous_month">Previous month</string>
+    <string name="common_next_month">Next month</string>
+    <string name="common_undo">Undo</string>
+    <string name="common_goal_badge">Goal</string>
+    <string name="common_cap_badge">Cap</string>
+    <string name="common_goal_full_label">Savings goal</string>
+    <string name="common_cap_full_label">Spending cap</string>
+    <string name="common_uncategorized">Uncategorized</string>
+
+    <!-- Language Selector -->
+    <string name="language_system">System default</string>
+    <string name="language_pt_br">Português (Brasil)</string>
+    <string name="language_en">English</string>
+    <string name="language_dialog_title">Choose app language</string>
+    <string name="language_dialog_subtitle">Switches the interface immediately. Local records are never modified.</string>
+    <string name="language_onboarding_content_desc">Change language</string>
+    <string name="settings_language_title">Language / Idioma</string>
+
+    <!-- Privacy Disclosure Modal (Notification Listener) -->
+    <string name="disclosure_notification_title">Bank Notification Access</string>
+    <string name="disclosure_notification_intro">To detect card and bank alerts automatically, Meraki Finance processes notifications only from the financial apps you select.</string>
+    <string name="disclosure_bullet_offline_title">100% offline on this device</string>
+    <string name="disclosure_bullet_offline_body">No INTERNET permission in the manifest — zero analytics, zero servers, nothing ever leaves your phone.</string>
+    <string name="disclosure_bullet_whitelist_title">Whitelist-only filtering</string>
+    <string name="disclosure_bullet_whitelist_body">Messages from chats, email, social apps, and non-selected banks are ignored immediately.</string>
+    <string name="disclosure_bullet_control_title">Full user control</string>
+    <string name="disclosure_bullet_control_body">Pause capture, edit monitored banks, or wipe data at any time in Settings.</string>
+    <string name="disclosure_sideload_tip_title">Android 13+ APK / Obtainium / F-Droid tip</string>
+    <string name="disclosure_sideload_tip_body">If Android shows \"Restricted setting\", open System Settings &gt; Apps &gt; Meraki Finance &gt; ⋮ menu &gt; Allow restricted settings.</string>
+    <string name="disclosure_notification_cta">Open Android Settings</string>
+    <string name="disclosure_notification_later">Not now</string>
+
+    <!-- Currency & Bank Category Labels -->
+    <string name="currency_title">Budget currency</string>
+    <string name="currency_brl_label">Brazilian Real (R$)</string>
+    <string name="currency_usd_label">US Dollar ($)</string>
+    <string name="currency_eur_label">Euro (€)</string>
+    <string name="currency_gbp_label">British Pound (£)</string>
+    <string name="bank_category_digital">Digital Banks</string>
+    <string name="bank_category_traditional">Traditional Banks</string>
+    <string name="bank_category_wallet">Wallets &amp; Payments</string>
+    <string name="bank_category_international">Global / International</string>
+
+    <!-- Transaction Filters, Installments & Diagnostics Labels -->
+    <string name="filter_period_current_cycle">Current cycle</string>
+    <string name="filter_period_last_30">Last 30 days</string>
+    <string name="filter_period_last_90">Last 90 days</string>
+    <string name="filter_period_all">All</string>
+    <string name="filter_origin_all">All sources</string>
+    <string name="filter_origin_notifications">Notifications</string>
+    <string name="filter_origin_manual">Manual</string>
+    <string name="sort_newest_first">Newest first</string>
+    <string name="sort_highest_amount">Highest amount</string>
+    <string name="sort_lowest_amount">Lowest amount</string>
+    <string name="installment_mode_total">Total purchase</string>
+    <string name="installment_mode_per_installment">Per installment</string>
+    <string name="diagnostic_status_parsed_confirmed">Auto-categorized</string>
+    <string name="diagnostic_status_parsed_pending">Sent to Pending</string>
+    <string name="diagnostic_status_skipped_duplicate">Ignored (duplicate)</string>
+    <string name="diagnostic_status_rejected_noise">Ignored (noise or unrecognized)</string>
+
+    <!-- Category Icons -->
+    <string name="icon_home">Home</string>
+    <string name="icon_weekend">Leisure</string>
+    <string name="icon_flag">Goal</string>
+    <string name="icon_trending_up">Investing</string>
+    <string name="icon_restaurant">Food</string>
+    <string name="icon_car">Transit</string>
+    <string name="icon_shopping">Shopping</string>
+    <string name="icon_health">Health</string>
+    <string name="icon_school">Education</string>
+    <string name="icon_subscriptions">Subscriptions</string>
+    <string name="icon_flight">Travel</string>
+    <string name="icon_pets">Pets</string>
+    <string name="icon_savings">Savings</string>
+    <string name="icon_work">Work</string>
+    <string name="icon_bolt">Bills</string>
+    <string name="icon_category">General</string>
+
+    <!-- Billing Cycle Selector -->
+    <string name="billing_cycle_mode_fixed">Fixed day</string>
+    <string name="billing_cycle_mode_business_day">Nth business day</string>
+    <string name="billing_cycle_mode_last_business">Last business day</string>
+    <string name="billing_cycle_title">Monthly salary &amp; cycle</string>
+    <string name="billing_cycle_subtitle">Choose when your monthly budget resets</string>
+    <string name="billing_cycle_fixed_day_title">Fixed day of month (1–28)</string>
+    <string name="billing_cycle_decrease_day">Decrease day</string>
+    <string name="billing_cycle_day_badge">Day %1$d</string>
+    <string name="billing_cycle_increase_day">Increase day</string>
+    <string name="billing_cycle_business_day_title">Which business day (Mon–Fri)</string>
+    <string name="billing_cycle_decrease_business_day">Decrease business day</string>
+    <string name="billing_cycle_increase_business_day">Increase business day</string>
+    <string name="billing_cycle_business_day_shortcut">Shortcut: 5th business day</string>
+    <string name="billing_cycle_last_business_hint">Automatically resets on the last weekday (Monday to Friday) of each month.</string>
+    <string name="billing_cycle_preview_summary">Current cycle: %1$s (next reset in %2$s)</string>
+    <string name="billing_cycle_preview_ordinal_en_st">%1$dst business day</string>
+    <string name="billing_cycle_preview_ordinal_en_nd">%1$dnd business day</string>
+    <string name="billing_cycle_preview_ordinal_en_rd">%1$drd business day</string>
+    <string name="billing_cycle_preview_ordinal_en_th">%1$dth business day</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_brand_mark">meraki</string>
+    <string name="onboarding_step_indicator">Step %1$d of %2$d</string>
+    <string name="onboarding_finish_saving">Saving...</string>
+    <string name="onboarding_finish_cta">Get started</string>
+    <string name="onboarding_income_title">Your Monthly Income</string>
+    <string name="onboarding_income_subtitle">Add your income sources so we can calculate your monthly caps and savings goals.</string>
+    <string name="onboarding_name_label">What should we call you?</string>
+    <string name="onboarding_name_placeholder">E.g. Alex</string>
+    <string name="onboarding_name_supporting">Optional · stored only on this phone</string>
+    <string name="onboarding_total_income_caption">TOTAL MONTHLY INCOME</string>
+    <string name="onboarding_income_source_label">Income source</string>
+    <string name="onboarding_remove_source">Remove source</string>
+    <string name="onboarding_income_name_label">Name (e.g. Salary, Freelance)</string>
+    <string name="onboarding_monthly_value_label">Monthly amount</string>
+    <string name="onboarding_add_income_source">Add another source</string>
+    <string name="onboarding_default_salary_name">Salary</string>
+    <string name="onboarding_default_freelance_name">Freelance</string>
+    <string name="onboarding_default_yields_name">Investments</string>
+    <string name="onboarding_default_other_income_name">Other income</string>
+    <string name="onboarding_source_fallback_name">Source %1$d</string>
+    <string name="onboarding_budget_title">Budget Split</string>
+    <string name="onboarding_budget_subtitle">Adjust category percentages so they add up to exactly 100%.</string>
+    <string name="onboarding_allocation_exact">Total allocated: 100%</string>
+    <string name="onboarding_allocation_missing">Total allocated: %1$d%% (%2$d%% left)</string>
+    <string name="onboarding_allocation_excess">Total allocated: %1$d%% (%2$d%% over)</string>
+    <string name="onboarding_decrease_percent">Decrease 1%</string>
+    <string name="onboarding_increase_percent">Increase 1%</string>
+    <string name="onboarding_notifications_title">Notification Reader</string>
+    <string name="onboarding_notifications_subtitle">Meraki Finance is 100% offline. No data or notification ever leaves your phone — we only read the banking apps you choose.</string>
+    <string name="onboarding_permission_active">Permission active</string>
+    <string name="onboarding_permission_pending">Permission pending</string>
+    <string name="onboarding_permission_active_desc">Automatic capture is ready for the selected apps.</string>
+    <string name="onboarding_permission_pending_desc">You can enable it now or later in Settings.</string>
+    <string name="onboarding_permission_review_cta">Review notification access</string>
+    <string name="onboarding_permission_grant_cta">Grant notification access</string>
+    <string name="onboarding_monitored_apps_title">Monitored apps (whitelist)</string>
+    <string name="onboarding_bank_subtitle">%1$s · %2$s</string>
+    <string name="onboarding_bank_multi_packages">%1$d packages</string>
+    <string name="onboarding_error_invalid_setup">Review your monthly income and make sure categories sum to 100%.</string>
+    <string name="onboarding_error_save_failed">Could not save initial setup.</string>
+
+    <!-- Dashboard & Add Transaction & Category Detail -->
+    <string name="dashboard_brand_title">meraki</string>
+    <string name="dashboard_show_values">Show amounts</string>
+    <string name="dashboard_hide_values">Hide amounts</string>
+    <string name="dashboard_available_in_cycle">Available this cycle</string>
+    <string name="dashboard_pace_prefix">Day %1$d/%2$d · free pace ~</string>
+    <string name="dashboard_pace_per_day">/day</string>
+    <string name="dashboard_next_cycle_in">Next cycle in %1$s</string>
+    <string name="dashboard_budgeted">Budgeted</string>
+    <string name="dashboard_spent">Spent</string>
+    <string name="dashboard_pending_banner_one">1 expense waiting to be categorized</string>
+    <string name="dashboard_pending_banner_many">%1$d expenses waiting to be categorized</string>
+    <string name="dashboard_your_budget">Your Budget</string>
+    <string name="dashboard_recent_transactions">Recent transactions</string>
+    <string name="dashboard_view_all">View all</string>
+    <string name="dashboard_budget_usage_subtitle">%1$s of budget used</string>
+    <string name="dashboard_pending_banner_desc">Go to Pending</string>
+    <string name="dashboard_status_remaining">Left %1$s</string>
+    <string name="dashboard_status_exceeded">Over %1$s</string>
+    <string name="dashboard_status_goal_missing">%1$s to go</string>
+    <string name="dashboard_spent_of_allocated">%1$s of %2$s</string>
+    <string name="dashboard_pace_above_cycle">Pace ahead of cycle (%1$d%% elapsed)</string>
+    <string name="dashboard_empty_transactions_title">No transactions in this cycle yet</string>
+    <string name="dashboard_empty_transactions_subtitle">Tap \"+ New expense\" below to log your first manual entry.</string>
+    <string name="dashboard_fab_new_expense">New expense</string>
+    <string name="dashboard_category_of_limit">of %1$s</string>
+    <string name="dashboard_pace_high">· High pace</string>
+    <string name="dashboard_pace_alert">· Warning</string>
+    <string name="dashboard_split_badge">Split</string>
+
+    <string name="add_tx_title">New transaction</string>
+    <string name="add_tx_where_label">Where / Description</string>
+    <string name="add_tx_where_placeholder">E.g. Grocery, Uber, Index Fund</string>
+    <string name="add_tx_installments_title">Installment purchase (Nx)</string>
+    <string name="add_tx_installments_subtitle">Logs and automatically projects upcoming installments</string>
+    <string name="add_tx_installments_custom_label">Fine tune (2x–%1$dx)</string>
+    <string name="add_tx_decrease_installments">Decrease installments</string>
+    <string name="add_tx_increase_installments">Increase installments</string>
+    <string name="add_tx_installment_preview_single">%1$dx of %2$s (Total %3$s)</string>
+    <string name="add_tx_save_cta">Save transaction</string>
+
+    <string name="category_detail_status_goal_reached">Goal reached</string>
+    <string name="category_detail_status_exceeded">Cap exceeded</string>
+    <string name="category_detail_status_warning">Approaching cap</string>
+    <string name="category_detail_status_on_track">On track</string>
+    <string name="category_detail_header_subtitle">%1$s · %2$d%%</string>
+    <string name="category_detail_by_subcategory">By subcategory</string>
+    <string name="category_detail_tx_count">%1$d transaction(s)</string>
+    <string name="category_detail_cycle_transactions">Transactions in cycle</string>
+    <string name="category_detail_empty_transactions">No confirmed transactions in this category during this cycle.</string>
+    <string name="category_detail_delete_tx_desc">Delete transaction</string>
+    <string name="category_detail_delete_installment_title">Delete installment %1$d/%2$d?</string>
+    <string name="category_detail_delete_single_title">Delete transaction?</string>
+    <string name="category_detail_delete_installment_message">You can remove only this installment or this and all upcoming installments for \"%1$s\".</string>
+    <string name="category_detail_delete_single_message">Are you sure you want to remove \"%1$s\" (%2$s)?</string>
+    <string name="category_detail_delete_only_this">Delete this installment only</string>
+    <string name="category_detail_delete_this_and_next">Delete this and upcoming</string>
+
+    <string name="dashboard_msg_tx_saved">Transaction logged!</string>
+    <string name="dashboard_msg_tx_saved_amount">Transaction saved: %1$s</string>
+    <string name="dashboard_msg_tx_saved_exceeded">Cap reached: %1$s hit %2$s!</string>
+    <string name="dashboard_msg_tx_saved_warning">Warning: %1$s reached %2$s of cap.</string>
+    <string name="dashboard_msg_tx_saved_alert">Transaction logged · %1$s %2$s!</string>
+    <string name="dashboard_msg_installments_saved">%1$dx installments logged (first in this cycle · %2$s)%3$s</string>
+    <string name="dashboard_msg_installments_saved_simple">%1$dx installment purchase saved (%2$s)%3$s</string>
+    <string name="dashboard_msg_error_save_tx">Could not save transaction.</string>
+    <string name="dashboard_msg_tx_updated">Transaction updated.</string>
+    <string name="dashboard_msg_tx_updated_exceeded">Transaction updated · Cap reached on %1$s (%2$s)!</string>
+    <string name="dashboard_msg_tx_updated_warning">Transaction updated · %1$s at %2$s.</string>
+    <string name="dashboard_msg_error_update_tx">Could not update transaction.</string>
+    <string name="dashboard_msg_split_saved">Expense split into %1$d parts%2$s</string>
+    <string name="dashboard_msg_error_split_tx">Could not split transaction.</string>
+    <string name="dashboard_msg_rule_saved">Rule \"%1$s\" saved.</string>
+    <string name="dashboard_msg_error_save_rule">Could not save rule.</string>
+    <string name="dashboard_msg_tx_deleted">Transaction deleted.</string>
+    <string name="dashboard_msg_installments_deleted">Installment and upcoming ones removed.</string>
+    <string name="alert_suffix_exceeded"> · %1$s reached its cap!</string>
+    <string name="alert_suffix_warning"> · %1$s &gt;= 80%%.</string>
+
+    <!-- Pending Screen & Sheets & Simulator -->
+    <string name="pending_title">Pending</string>
+    <string name="pending_count_zero">No expenses awaiting review</string>
+    <string name="pending_count_one">1 expense awaiting review</string>
+    <string name="pending_count_many">%1$d expenses awaiting review</string>
+    <string name="pending_simulator_content_desc">Notification simulator</string>
+    <string name="pending_listener_off_title">Notification reader disabled</string>
+    <string name="pending_listener_off_subtitle">Enable access to capture expenses automatically.</string>
+    <string name="pending_listener_off_cta">Enable access</string>
+    <string name="pending_empty_title">All caught up!</string>
+    <string name="pending_empty_subtitle">New expenses from monitored banks that Meraki Finance doesn\'t recognize yet will appear here.</string>
+    <string name="pending_installment_badge">Installment %1$dx</string>
+    <string name="pending_categorize_cta">Categorize</string>
+    <string name="pending_dismiss_cta">Dismiss</string>
+
+    <string name="categorize_always_auto_title">Always categorize automatically</string>
+    <string name="categorize_always_auto_subtitle">Learn a keyword for future notifications</string>
+    <string name="categorize_keyword_label">Keyword</string>
+    <string name="categorize_keyword_hint">Future notifications containing this term will be assigned directly to this category.</string>
+    <string name="categorize_apply_similar_title">Also apply to similar pending items</string>
+    <string name="categorize_installments_detected">Detected %1$dx installments in the notification</string>
+    <string name="categorize_installments_projection">Automatically projects upcoming installments across future cycles</string>
+    <string name="categorize_installment_preview">%1$dx of %2$s · Total: %3$s</string>
+    <string name="categorize_installments_label">Installments</string>
+    <string name="categorize_fewer_installments">Fewer installments</string>
+    <string name="categorize_more_installments">More installments</string>
+    <string name="categorize_confirm_save">Confirm and save</string>
+    <string name="categorize_split_cta">Split expense</string>
+
+    <string name="pending_msg_installments_saved">Installment purchase (%1$dx) saved%2$s%3$s</string>
+    <string name="pending_msg_rule_saved_suffix"> · rule \"%1$s\" saved</string>
+    <string name="pending_msg_categorized_one">1 expense categorized</string>
+    <string name="pending_msg_categorized_many">%1$d expenses categorized</string>
+    <string name="pending_msg_categorized_summary">%1$s%2$s%3$s</string>
+    <string name="pending_alert_exceeded"> · %1$s hit %2$s!</string>
+    <string name="pending_alert_warning"> · %1$s at %2$s.</string>
+    <string name="pending_msg_error_categorize">Could not categorize expense.</string>
+    <string name="pending_msg_error_split">Could not split pending expense.</string>
+    <string name="pending_msg_dismissed">Expense dismissed.</string>
+
+    <string name="simulator_title">Notification Simulator</string>
+    <string name="simulator_subtitle">Tap a preset below or send a custom notification through the local engine.</string>
+    <string name="simulator_custom_section_title">Custom simulation</string>
+    <string name="simulator_custom_title_label">Notification title</string>
+    <string name="simulator_custom_body_label">Notification text</string>
+    <string name="simulator_custom_submit">Simulate notification</string>
+    <string name="simulator_default_title">Purchase approved</string>
+    <string name="simulator_default_body">You spent $34.90 at CENTRAL PHARMACY using card ending 4321.</string>
+    <string name="simulator_preset_nubank_credit">Nubank Credit</string>
+    <string name="simulator_preset_itau_ifood">Itaú Cards (iFood rule)</string>
+    <string name="simulator_preset_nubank_pix_out">Nubank Pix Sent</string>
+    <string name="simulator_preset_inter_debit">Banco Inter Debit</string>
+    <string name="simulator_preset_c6_credit">C6 Bank Credit</string>
+    <string name="simulator_preset_nubank_installment">Installment Purchase (6x)</string>
+    <string name="simulator_preset_nubank_pix_in">Nubank Pix Received (noise)</string>
+    <string name="simulator_preset_wise_usd">Wise USD (Card)</string>
+    <string name="simulator_preset_revolut_eur">Revolut EUR (Payment)</string>
+
+    <!-- Transactions Screen & Sheets -->
+    <string name="transactions_title">Statement</string>
+    <string name="transactions_subtitle">%1$s · confirmed</string>
+    <string name="transactions_search_placeholder">Search merchant, note, category...</string>
+    <string name="transactions_clear_search">Clear search</string>
+    <string name="transactions_all_categories">All categories</string>
+    <string name="transactions_count_one">1 transaction found</string>
+    <string name="transactions_count_many">%1$d transactions found</string>
+    <string name="transactions_filtered_total">Filtered total</string>
+    <string name="transactions_empty_filtered_title">No transactions found</string>
+    <string name="transactions_empty_filtered_subtitle">Try adjusting your search or clearing active filters.</string>
+    <string name="transactions_clear_filters">Clear filters</string>
+    <string name="transactions_empty_cycle_title">No confirmed transactions yet</string>
+    <string name="transactions_empty_cycle_subtitle">Your confirmed and automatically captured transactions will appear here.</string>
+    <string name="transactions_captured_via">Captured via %1$s</string>
+    <string name="transactions_installment_badge">Installment %1$d/%2$d</string>
+    <string name="transactions_recurring_badge">Recurring</string>
+
+    <string name="edit_tx_title">Edit transaction</string>
+    <string name="edit_tx_split_cta">Split expense</string>
+    <string name="edit_tx_create_rule_cta">Create automatic rule (\"%1$s\")</string>
+    <string name="edit_tx_delete_cta">Delete transaction</string>
+    <string name="split_tx_title">Split expense</string>
+    <string name="split_tx_balanced">Total distributed evenly</string>
+    <string name="split_tx_remaining">Remaining to allocate: %1$s</string>
+    <string name="split_tx_exceeded">Exceeded by: %1$s</string>
+    <string name="split_tx_part_title">Part %1$d</string>
+    <string name="split_tx_fill_remaining">Fill remaining</string>
+    <string name="split_tx_remove_part">Remove part</string>
+    <string name="split_tx_part_amount_label">Part %1$d amount</string>
+    <string name="split_tx_add_part">Add part</string>
+    <string name="split_tx_confirm_cta">Confirm split (%1$d parts)</string>
+    <string name="transactions_msg_rule_created">Rule \"%1$s\" created successfully.</string>
+    <string name="transactions_msg_error_create_rule">Could not create automatic rule.</string>
+
+    <!-- Analytics Screen -->
+    <string name="analytics_title">Analytics</string>
+    <string name="analytics_export_pdf_desc">Export monthly PDF report</string>
+    <string name="analytics_target_vs_actual_title">Target vs. Actual</string>
+    <string name="analytics_pace_subtitle">Day %1$d/%2$d · %3$d%% of cycle · white pace marker</string>
+    <string name="analytics_target_vs_actual_subtitle">Comparison per category between cap/goal and actual spend</string>
+    <string name="analytics_legend_target">Target</string>
+    <string name="analytics_legend_actual">Actual</string>
+    <string name="analytics_fast_pace_tag">· Fast pace</string>
+    <string name="analytics_no_categories">No categories configured.</string>
+    <string name="analytics_chart_tap_hint">Tap bars to compare</string>
+    <string name="analytics_donut_title">Monthly Breakdown</string>
+    <string name="analytics_donut_center_label">Spent</string>
+    <string name="analytics_history_title">Last 6 Months Evolution</string>
+    <string name="analytics_where_money_went">Where your money went</string>
+    <string name="analytics_tab_subcategories">Subcategories</string>
+    <string name="analytics_tab_merchants">Merchants</string>
+    <string name="analytics_empty_cycle_transactions">No confirmed transactions in this cycle yet.</string>
+    <string name="analytics_future_installments_title">Upcoming Installments</string>
+    <string name="analytics_future_installments_subtitle">Installments already committed over the next 6 cycles</string>
+    <string name="analytics_future_installments_empty">No upcoming installments scheduled for the next 6 cycles.</string>
+    <string name="analytics_installments_count">%1$d installment(s)</string>
+    <string name="analytics_pdf_exported">PDF report exported successfully.</string>
+    <string name="analytics_pdf_export_error">Error exporting PDF report.</string>
+    <string name="analytics_pdf_open_error">Could not open destination PDF file.</string>
+
+    <!-- Settings Screen & All Settings Sheets -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_profile">Profile &amp; Appearance</string>
+    <string name="settings_profile_fallback">Your local profile</string>
+    <string name="settings_profile_subtitle">Customize your name and device avatar</string>
+    <string name="settings_section_security">Security &amp; Privacy</string>
+    <string name="settings_hide_values_title">Privacy Mode</string>
+    <string name="settings_hide_values_subtitle">Hides monetary values across all screens</string>
+    <string name="settings_biometric_title">Biometric / PIN Lock</string>
+    <string name="settings_biometric_subtitle">Requires identity check to open the app</string>
+    <string name="settings_biometric_not_enrolled">Set up biometrics or a PIN in your device settings first.</string>
+    <string name="settings_biometric_prompt_enable">Enable app lock</string>
+    <string name="settings_biometric_prompt_disable">Disable app lock</string>
+    <string name="settings_biometric_prompt_subtitle">Confirm your identity to update security lock</string>
+    <string name="settings_lock_timeout_title">Auto-lock after leaving</string>
+    <string name="settings_lock_timeout_immediate">Immediate</string>
+    <string name="settings_lock_timeout_1m">1 min</string>
+    <string name="settings_lock_timeout_5m">5 min</string>
+    <string name="settings_block_screenshots_title">Protect screen (block screenshots)</string>
+    <string name="settings_block_screenshots_subtitle">Prevents screenshots and hides app preview in recents</string>
+
+    <string name="settings_section_budget">Budget &amp; Income</string>
+    <string name="settings_income_cycle_title">Monthly Income &amp; Cycle</string>
+    <string name="settings_currency_sheet_subtitle">Changes symbol and formatting without converting existing records.</string>
+    <string name="settings_currency_example_format">%1$s · e.g. %2$s</string>
+    <string name="settings_percentages_title">Category Percentages</string>
+    <string name="settings_percentages_empty">Configure split</string>
+    <string name="settings_categories_title">Categories &amp; Subcategories</string>
+    <string name="settings_categories_summary">%1$d categories · %2$d subcategories</string>
+    <string name="settings_recurring_title">Recurring Fixed Expenses</string>
+    <string name="settings_recurring_empty_summary">None registered</string>
+    <string name="settings_recurring_summary">%1$d active · %2$s / cycle</string>
+
+    <string name="settings_section_notifications">Notification Capture &amp; Alerts</string>
+    <string name="settings_notification_access_title">Notification Access</string>
+    <string name="settings_notification_access_active">Active</string>
+    <string name="settings_notification_access_inactive">Disabled — tap to enable</string>
+    <string name="settings_notification_access_configure">Configure</string>
+    <string name="settings_notification_access_enable">Enable</string>
+    <string name="settings_post_notifications_title">Local Push Notifications</string>
+    <string name="settings_post_notifications_granted">Allowed (Android 13+)</string>
+    <string name="settings_post_notifications_needed">Permission required for budget alerts</string>
+    <string name="settings_post_notifications_allow">Allow</string>
+    <string name="settings_monitored_apps_title">Monitored apps (Whitelist)</string>
+    <string name="settings_monitored_apps_summary_with_custom">%1$d bank(s) · +%2$d custom package(s)</string>
+    <string name="settings_monitored_apps_summary_basic">%1$d active bank(s) and wallet(s)</string>
+    <string name="settings_alerts_enabled_title">Enable budget alerts</string>
+    <string name="settings_alerts_enabled_subtitle">Notifies when spending categories hit the warning threshold or 100%</string>
+    <string name="settings_warning_threshold_title">Early warning threshold</string>
+
+    <string name="settings_section_rules">Auto-Learning Rules</string>
+    <string name="settings_keywords_title">Saved keywords (%1$d rules)</string>
+    <string name="settings_keywords_subtitle">Manage learned terms or add new ones</string>
+
+    <string name="settings_section_backup">Data &amp; Backup (100% Offline)</string>
+    <string name="settings_export_backup_title">Export Backup</string>
+    <string name="settings_export_backup_subtitle">Encrypted AES-256-GCM or standard JSON</string>
+    <string name="settings_restore_backup_title">Restore Backup (.json)</string>
+    <string name="settings_restore_backup_subtitle">Replaces current data from a backup file</string>
+    <string name="settings_export_csv_title">Export Month Statement (.csv)</string>
+    <string name="settings_export_csv_subtitle">Standard UTF-8 CSV spreadsheet (comma-delimited)</string>
+    <string name="settings_export_pdf_title">Export Monthly Report (.pdf)</string>
+    <string name="settings_export_pdf_subtitle">Executive summary, categories, and paginated A4 statement</string>
+
+    <string name="settings_section_diagnostics">Diagnostics &amp; Testing</string>
+    <string name="settings_simulator_title">Test capture (Simulator)</string>
+    <string name="settings_simulator_subtitle">Simulate banking notifications through the local parser</string>
+    <string name="settings_diagnostics_title">Capture diagnostics (Local / RAM)</string>
+    <string name="settings_diagnostics_active_summary">Active · %1$d event(s) in RAM</string>
+    <string name="settings_diagnostics_inactive_summary">Disabled (opt-in · nothing saved to disk)</string>
+
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_description">Open Source · 100% local and offline. Your financial data never leaves this device.</string>
+    <string name="settings_about_privacy_note">Manifest declares zero INTERNET permission. Every backup stays in your hands.</string>
+
+    <string name="settings_restore_confirm_title">Restore backup?</string>
+    <string name="settings_restore_confirm_message">All current data (income sources, categories, rules, and transactions) will be replaced by the selected file.</string>
+    <string name="settings_restore_confirm_cta">Restore</string>
+
+    <string name="edit_profile_title">Profile &amp; Appearance</string>
+    <string name="edit_profile_device_only">Stored only on this device</string>
+    <string name="edit_profile_name_supporting">Optional · up to 30 characters</string>
+    <string name="edit_profile_avatar_style">Avatar style</string>
+    <string name="edit_profile_save_cta">Save profile</string>
+    <string name="avatar_badge_initials">Initials</string>
+    <string name="avatar_badge_monogram">Monogram</string>
+    <string name="avatar_badge_leaf">Leaf</string>
+    <string name="avatar_badge_bolt">Bolt</string>
+    <string name="avatar_badge_star">Star</string>
+
+    <string name="edit_income_total_active">TOTAL ACTIVE INCOME</string>
+    <string name="edit_income_source_header">Income source</string>
+    <string name="edit_income_name_label">Name</string>
+    <string name="edit_income_extra_default">Extra</string>
+
+    <string name="edit_percentages_save_cta">Save split</string>
+
+    <string name="manage_categories_title">Categories</string>
+    <string name="manage_categories_total_allocated">Total allocated: %1$d%%</string>
+    <string name="manage_categories_new">New category</string>
+    <string name="manage_categories_hint">Tap a category to edit icon, color, and subcategories or use the arrows to reorder.</string>
+    <string name="manage_categories_move_up">Move up</string>
+    <string name="manage_categories_move_down">Move down</string>
+    <string name="manage_categories_item_summary">%1$d%% · %2$d subcategory(ies)</string>
+    <string name="manage_categories_delete_title">Delete \"%1$s\"?</string>
+    <string name="manage_categories_delete_reassigned_msg">There are %1$d linked transaction(s). Choose a category below to reassign them before deleting:</string>
+    <string name="manage_categories_delete_simple_msg">Are you sure you want to delete this category? Remaining percentages will be rebalanced automatically to 100%.</string>
+
+    <string name="category_editor_new_title">New category</string>
+    <string name="category_editor_edit_title">Edit category</string>
+    <string name="category_editor_name_label">Category name</string>
+    <string name="category_editor_name_placeholder">E.g. Groceries, Home, Travel</string>
+    <string name="category_editor_rule_type">Rule type</string>
+    <string name="category_editor_cap_subtitle">Alert 80% / 100%</string>
+    <string name="category_editor_goal_subtitle">Positive target</string>
+    <string name="category_editor_rebalance_hint">Other categories will rebalance automatically to sum 100%.</string>
+    <string name="category_editor_color_label">Category color</string>
+    <string name="category_editor_color_default">Default</string>
+    <string name="category_editor_icon_label">Icon</string>
+    <string name="category_editor_subcategories_label">Subcategories</string>
+    <string name="category_editor_new_sub_label">New subcategory</string>
+    <string name="category_editor_new_sub_placeholder">E.g. Gym, Pharmacy</string>
+    <string name="category_editor_add_sub_desc">Add subcategory</string>
+    <string name="category_editor_empty_sub">No subcategories registered.</string>
+    <string name="category_editor_rename_sub_desc">Rename subcategory</string>
+    <string name="category_editor_delete_sub_desc">Remove subcategory</string>
+    <string name="category_editor_create_cta">Create category</string>
+    <string name="category_editor_delete_category_cta">Delete category</string>
+    <string name="category_editor_rename_sub_title">Rename subcategory</string>
+    <string name="category_editor_allocation_label">Allocation</string>
+
+    <string name="keywords_title">Keyword Rules</string>
+    <string name="keywords_new_rule">New rule</string>
+    <string name="keywords_input_label">Keyword (e.g. central bakery)</string>
+    <string name="keywords_save_rule">Save rule</string>
+    <string name="keywords_search_placeholder">Search keyword or category</string>
+    <string name="keywords_empty">No rules found.</string>
+    <string name="keywords_match_count">%1$d uses</string>
+    <string name="keywords_delete_rule_desc">Delete rule</string>
+
+    <string name="monitored_apps_summary">%1$d official bank(s) and %2$d custom package(s) active</string>
+    <string name="monitored_apps_search_placeholder">Search bank or wallet...</string>
+    <string name="monitored_apps_custom_header">Custom packages</string>
+    <string name="monitored_apps_custom_subtitle">Manually added package</string>
+    <string name="monitored_apps_remove_package_desc">Remove package</string>
+    <string name="monitored_apps_custom_placeholder">e.g. com.mybank.app</string>
+    <string name="monitored_apps_add_custom_label">Add Android package name</string>
+    <string name="monitored_apps_add_package_desc">Add package</string>
+
+    <string name="recurring_title">Recurring Fixed Expenses</string>
+    <string name="recurring_active_total">Active total: %1$s / cycle</string>
+    <string name="recurring_check_now">Check now</string>
+    <string name="recurring_auto_post_hint">Fixed expenses (e.g. rent, internet) are automatically logged once per cycle on their due day.</string>
+    <string name="recurring_empty">No recurring expenses registered (e.g. rent, internet, HOA). When added, the app automatically logs it once each cycle on the configured day.</string>
+    <string name="recurring_day_hint">Due day %1$d every cycle</string>
+    <string name="recurring_amount_day">%1$s · Day %2$d</string>
+    <string name="recurring_inactive_badge">Paused</string>
+    <string name="recurring_new_cta">New fixed expense</string>
+    <string name="recurring_edit_title">Edit fixed expense</string>
+    <string name="recurring_name_label">Expense name</string>
+    <string name="recurring_name_placeholder">E.g. Rent, Internet, Gym</string>
+    <string name="recurring_due_day_title">Due day of month</string>
+    <string name="recurring_save_cta">Save fixed expense</string>
+
+    <string name="diagnostics_title">Capture Diagnostics</string>
+    <string name="diagnostics_subtitle">Live inspection strictly in RAM (up to %1$d recent events). Disabling clears memory.</string>
+    <string name="diagnostics_capture_toggle">Enable RAM diagnostic log</string>
+    <string name="diagnostics_capture_subtitle">Opt-in: keeps up to 15 whitelisted bank notifications strictly in RAM (zero disk storage).</string>
+    <string name="diagnostics_copy_report">Copy anonymized report</string>
+    <string name="diagnostics_clear_log">Clear</string>
+    <string name="diagnostics_empty_active">Waiting for notifications from monitored apps or Simulator tests...</string>
+    <string name="diagnostics_empty_inactive">Turn on the switch above whenever you want to inspect notifications received from your selected banks.</string>
+    <string name="diagnostics_parsed_detail">Parsed: %1$s · %2$s</string>
+    <string name="diagnostics_reason_prefix">Reason: %1$s</string>
+    <string name="diagnostics_clipboard_label">Meraki Finance Diagnostics</string>
+    <string name="diagnostics_copied_msg">Anonymized report copied.</string>
+
+    <string name="backup_chooser_title">Choose backup format</string>
+    <string name="backup_encrypted_title">Password-Encrypted Backup</string>
+    <string name="backup_encrypted_subtitle">Recommended for cloud storage (AES-256-GCM 100% offline).</string>
+    <string name="backup_plain_title">Standard JSON Backup (Unencrypted)</string>
+    <string name="backup_plain_subtitle">Plain-text readable file for quick local transfers.</string>
+    <string name="backup_set_password_title">Protect backup with password</string>
+    <string name="backup_set_password_warning">This password cannot be recovered later. Store it safely to restore this backup.</string>
+    <string name="backup_password_min_label">Password (min. %1$d chars)</string>
+    <string name="backup_password_confirm_label">Confirm password</string>
+    <string name="backup_password_too_short">Use at least %1$d characters.</string>
+    <string name="backup_password_mismatch">Passwords do not match.</string>
+    <string name="backup_unlock_title">Unlock encrypted backup</string>
+    <string name="backup_unlock_subtitle">This backup is encrypted with AES-256-GCM. Enter the password used during export to restore your data.</string>
+    <string name="backup_password_label">Backup password</string>
+    <string name="backup_decrypting">Decrypting...</string>
+    <string name="backup_toggle_password_visibility">Toggle password visibility</string>
+    <string name="backup_hide_password_desc">Hide password</string>
+    <string name="backup_show_password_desc">Show password</string>
+
+    <!-- Settings & Categories Events -->
+    <string name="settings_msg_profile_updated">Profile updated.</string>
+    <string name="settings_msg_lock_enabled">Biometric/PIN lock enabled.</string>
+    <string name="settings_msg_lock_disabled">App lock disabled.</string>
+    <string name="settings_msg_currency_changed">Currency changed to %1$s.</string>
+    <string name="settings_msg_income_required">Enter at least one income source greater than zero.</string>
+    <string name="settings_msg_income_updated">Income and billing cycle updated.</string>
+    <string name="settings_msg_income_error">Error updating income.</string>
+    <string name="settings_msg_budget_sum_error">Categories must add up to 100%.</string>
+    <string name="settings_msg_budget_updated">Budget split updated.</string>
+    <string name="settings_msg_package_added">Package %1$s added to whitelist.</string>
+    <string name="settings_msg_package_add_error">Could not add package.</string>
+    <string name="settings_msg_package_removed">Package removed from whitelist.</string>
+    <string name="settings_msg_recurring_saved">Fixed expense saved%1$s.</string>
+    <string name="settings_msg_recurring_generated_suffix"> (%1$d posted in current cycle)</string>
+    <string name="settings_msg_recurring_error">Could not save fixed expense.</string>
+    <string name="settings_msg_recurring_removed">Fixed expense removed.</string>
+    <string name="settings_msg_recurring_none_due">All due fixed expenses are already posted for this cycle.</string>
+    <string name="settings_msg_recurring_generated_count">%1$d fixed expense(s) generated in this cycle.</string>
+    <string name="settings_msg_diagnostics_cleared">Diagnostics cleared.</string>
+    <string name="settings_msg_rule_saved">Rule \"%1$s\" saved.</string>
+    <string name="settings_msg_rule_invalid">Enter a valid keyword.</string>
+    <string name="settings_msg_rule_removed">Rule removed.</string>
+    <string name="settings_msg_sim_confirmed">Auto-categorized: %1$s (%2$s)%3$s</string>
+    <string name="settings_msg_sim_alert_exceeded"> (Cap reached on %1$s!)</string>
+    <string name="settings_msg_sim_alert_warning"> (Warning: %1$s &gt;= 80%%)</string>
+    <string name="settings_msg_sim_pending">Sent to Pending: %1$s (%2$s)</string>
+    <string name="settings_msg_sim_unmonitored">App not in whitelist</string>
+    <string name="settings_msg_sim_noise">Notification ignored (incoming credit/noise or no amount)</string>
+    <string name="settings_msg_sim_duplicate">Duplicate detected within 2-minute window</string>
+    <string name="settings_msg_sim_result">Ignored (%1$s)</string>
+    <string name="settings_msg_file_open_error">Could not open destination file.</string>
+    <string name="settings_msg_file_read_error">Could not read selected file.</string>
+    <string name="settings_msg_encrypted_backup_exported">Encrypted backup exported successfully.</string>
+    <string name="settings_msg_encrypted_backup_error">Error exporting encrypted backup.</string>
+    <string name="settings_msg_json_backup_exported">JSON backup exported successfully.</string>
+    <string name="settings_msg_json_backup_error">Error exporting JSON backup.</string>
+    <string name="settings_msg_invalid_backup_file">Invalid backup file.</string>
+    <string name="settings_msg_backup_restored">Backup restored: %1$d categories and %2$d transactions.</string>
+    <string name="settings_msg_backup_restore_failed">Failed to restore backup.</string>
+    <string name="settings_msg_wrong_password">Incorrect password or invalid file.</string>
+    <string name="settings_msg_csv_exported">CSV statement exported successfully.</string>
+    <string name="settings_msg_csv_error">Error exporting CSV statement.</string>
+    <string name="settings_msg_pdf_exported">PDF report exported successfully.</string>
+    <string name="settings_msg_pdf_error">Error exporting PDF report.</string>
+
+    <string name="manage_categories_msg_created">Category \"%1$s\" created and rebalanced to 100%%.</string>
+    <string name="manage_categories_msg_updated">Category updated.</string>
+    <string name="manage_categories_msg_save_error">Could not save category.</string>
+    <string name="manage_categories_msg_sub_added">Subcategory \"%1$s\" added.</string>
+    <string name="manage_categories_msg_sub_add_error">Error adding subcategory.</string>
+    <string name="manage_categories_msg_sub_renamed">Subcategory renamed.</string>
+    <string name="manage_categories_msg_sub_rename_error">Error renaming subcategory.</string>
+    <string name="manage_categories_msg_sub_removed">Subcategory removed.</string>
+    <string name="manage_categories_msg_min_one">At least one active category must remain.</string>
+    <string name="manage_categories_msg_deleted">Category deleted and percentages rebalanced to 100%.</string>
+    <string name="manage_categories_msg_delete_error">Error deleting category.</string>
+
+    <!-- Biometric / App Lock Screen -->
+    <string name="lock_greeting">Hi, %1$s</string>
+    <string name="lock_prompt_title">Unlock Meraki</string>
+    <string name="lock_prompt_subtitle">Confirm your identity to access your finances</string>
+    <string name="lock_error_generic">Authentication failed.</string>
+    <string name="lock_error_unavailable">Authentication unavailable on this device.</string>
+    <string name="lock_error_launch">Could not start security verification.</string>
+    <string name="lock_error_cancelled">Authentication cancelled. Tap Unlock to try again.</string>
+    <string name="lock_subtitle_protected">Your financial data is protected</string>
+    <string name="lock_unlock_cta">Unlock</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_pending_name">Pending expenses</string>
+    <string name="notification_channel_pending_desc">Discreet notifications when a captured expense needs categorization.</string>
+    <string name="notification_channel_alerts_name">Budget alerts</string>
+    <string name="notification_channel_alerts_desc" formatted="false">Warnings when a spending category reaches 80% or 100% of its limit.</string>
+    <string name="notification_pending_title">New pending expense</string>
+    <string name="notification_pending_text">%1$s at %2$s · Tap to categorize</string>
+    <string name="notification_budget_warning_title">Approaching cap: %1$s</string>
+    <string name="notification_budget_warning_text">You have already used %1$s (%2$s of %3$s) this cycle.</string>
+    <string name="notification_budget_exceeded_title">Cap reached: %1$s</string>
+    <string name="notification_budget_exceeded_text">Budget exceeded: %1$s of %2$s (%3$s).</string>
+
+    <!-- Home Screen Widgets (Glance) -->
+    <string name="widget_brand_compact">meraki</string>
+    <string name="widget_brand_full">meraki finance</string>
+    <string name="widget_setup_prompt_compact">Set up your initial budget in the app.</string>
+    <string name="widget_setup_prompt_full">Tap to set up your income and categories in the app.</string>
+    <string name="widget_available_cycle">Available · %1$s</string>
+    <string name="widget_pending_short_one">1 pending</string>
+    <string name="widget_pending_short_many">%1$d pending</string>
+    <string name="widget_pending_full_one">1 pending expense to categorize</string>
+    <string name="widget_pending_full_many">%1$d pending expenses to categorize</string>
 </resources>

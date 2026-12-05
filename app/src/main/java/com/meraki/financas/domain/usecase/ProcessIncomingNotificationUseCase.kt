@@ -8,6 +8,7 @@ import com.meraki.financas.domain.diagnostics.DiagnosticStatus
 import com.meraki.financas.domain.diagnostics.NotificationDiagnosticEvent
 import com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer
 import com.meraki.financas.domain.model.BudgetAlertEvent
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.model.SupportedBankCatalog
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.model.TransactionStatus
@@ -31,7 +32,8 @@ sealed interface NotificationProcessResult {
         val transactionId: Long,
         val merchantName: String,
         val amountCents: Long,
-        val suggestedKeyword: String
+        val suggestedKeyword: String,
+        val currency: SupportedCurrency = SupportedCurrency.BRL
     ) : NotificationProcessResult
 }
 
@@ -190,7 +192,8 @@ class ProcessIncomingNotificationUseCase(
                 transactionId = transactionId,
                 merchantName = parsed.merchantName,
                 amountCents = parsed.amountCents,
-                suggestedKeyword = parsed.suggestedKeyword
+                suggestedKeyword = parsed.suggestedKeyword,
+                currency = settings.currency
             )
         }
     }

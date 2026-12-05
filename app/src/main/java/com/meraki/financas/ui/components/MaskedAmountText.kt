@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.util.CurrencyFormatter
 
 /**
@@ -25,6 +26,7 @@ fun MaskedAmountText(
     style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     signed: Boolean = false,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
@@ -32,9 +34,9 @@ fun MaskedAmountText(
     contentAlignment: Alignment = Alignment.CenterStart
 ) {
     val formatted = if (signed) {
-        CurrencyFormatter.formatSignedOrMask(amountCents, hideValues)
+        CurrencyFormatter.formatSignedOrMask(amountCents, hideValues, currency)
     } else {
-        CurrencyFormatter.formatOrMask(amountCents, hideValues)
+        CurrencyFormatter.formatOrMask(amountCents, hideValues, currency)
     }
 
     AnimatedContent(

@@ -55,15 +55,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.R
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedCurrency
+import com.meraki.financas.domain.util.BillingCycleCalculator
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.domain.util.CyclePaceCalculator
 import com.meraki.financas.domain.util.CyclePaceInfo
@@ -88,16 +94,13 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.AppLanguageManager
+import com.meraki.financas.ui.util.formatDaysCount
 import org.koin.androidx.compose.koinViewModel
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
-
-private val SHORT_MONTHS_PT_BR = listOf(
-    "jan", "fev", "mar", "abr", "mai", "jun",
-    "jul", "ago", "set", "out", "nov", "dez"
-)
 
 @Composable
 fun DashboardScreen(
@@ -113,6 +116,8 @@ fun DashboardScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var lastSnackbarStyle by remember { mutableStateOf<DashboardEvent.ShowSnackbar?>(null) }
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val activeLocale = remember(context) { AppLanguageManager.resolveActiveLocale(context) }
 
     LaunchedEffect(openAddTransactionTrigger) {
         if (openAddTransactionTrigger > 0) {
@@ -127,7 +132,7 @@ fun DashboardScreen(
                 is DashboardEvent.ShowSnackbar -> {
                     lastSnackbarStyle = event
                     snackbarHostState.showSnackbar(
-                        message = event.message,
+                        message = event.message.asString(context),
                         duration = SnackbarDuration.Short
                     )
                 }
@@ -163,7 +168,9 @@ fun DashboardScreen(
                         userName = uiState.userName,
                         userAvatarBadge = uiState.userAvatarBadge,
                         hideValues = uiState.hideValues,
-                        periodLabel = overview.period.labelPtBr,
+                        periodLabel = overview.period.label,
+                        periodRangeLabel = overview.period.rangeLabel,
+                        activeLocale = activeLocale,
                         canGoNextMonth = uiState.canGoNextMonth,
                         onAvatarClick = viewModel::openEditProfileSheet,
                         onToggleHideValues = {
@@ -181,7 +188,8 @@ fun DashboardScreen(
                         overallUsagePercent = overview.overallUsagePercent,
                         cyclePace = overview.cyclePace,
                         suggestedDailyExpenseCents = overview.suggestedDailyExpenseCents,
-                        hideValues = uiState.hideValues
+                        hideValues = uiState.hideValues,
+                        currency = uiState.currency
                     )
                 }
 
@@ -189,7 +197,8 @@ fun DashboardScreen(
                     SummaryCardsRow(
                         totalIncomeCents = overview.totalIncomeCents,
                         totalSpentCents = overview.totalSpentCents,
-                        hideValues = uiState.hideValues
+                        hideValues = uiState.hideValues,
+                        currency = uiState.currency
                     )
                 }
 
@@ -204,7 +213,7 @@ fun DashboardScreen(
 
                 item {
                     Text(
-                        text = "Seu Orçamento",
+                        text = stringResource(R.string.dashboard_your_budget),
                         style = MaterialTheme.typography.titleMedium,
                         color = MerakiTextPrimary
                     )
@@ -215,6 +224,8 @@ fun DashboardScreen(
                         summary = categorySummary,
                         cyclePace = overview.cyclePace,
                         hideValues = uiState.hideValues,
+                        currency = uiState.currency,
+                        activeLocale = activeLocale,
                         onClick = { viewModel.openCategoryDetail(categorySummary.category.id) }
                     )
                 }
@@ -227,13 +238,13 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Últimos lançamentos",
+                            text = stringResource(R.string.dashboard_recent_transactions),
                             style = MaterialTheme.typography.titleMedium,
                             color = MerakiTextPrimary
                         )
                         TextButton(onClick = onOpenAllTransactions) {
                             Text(
-                                text = "Ver todos",
+                                text = stringResource(R.string.dashboard_view_all),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                 color = MerakiAcidLime
                             )
@@ -245,13 +256,13 @@ fun DashboardScreen(
                     item {
                         MerakiCard(contentPadding = PaddingValues(20.dp)) {
                             Text(
-                                text = "Nenhum lançamento neste ciclo ainda",
+                                text = stringResource(R.string.dashboard_empty_transactions_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MerakiTextPrimary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Toque em \"+ Novo gasto\" abaixo para registrar seu primeiro lançamento manual.",
+                                text = stringResource(R.string.dashboard_empty_transactions_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MerakiTextSecondary
                             )
@@ -262,7 +273,8 @@ fun DashboardScreen(
                         RecentTransactionRow(
                             item = item,
                             hideValues = uiState.hideValues,
-                            formattedDate = formatTransactionDateTime(item.transaction.timestamp),
+                            currency = uiState.currency,
+                            formattedDate = formatTransactionDateTime(item.transaction.timestamp, activeLocale),
                             onClick = { viewModel.openTransactionDetail(item.transaction.id) }
                         )
                     }
@@ -289,7 +301,7 @@ fun DashboardScreen(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Novo gasto",
+                text = stringResource(R.string.dashboard_fab_new_expense),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
             )
         }
@@ -330,6 +342,7 @@ fun DashboardScreen(
             initialCategoryId = splittingTx.transaction.categoryId,
             initialSubcategoryId = splittingTx.transaction.subcategoryId,
             hideValues = uiState.hideValues,
+            currency = uiState.currency,
             onConfirmSplit = { parts ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.confirmSplit(parts)
@@ -344,6 +357,7 @@ fun DashboardScreen(
             transaction = editingTx.transaction,
             categoriesWithSubcategories = uiState.categoriesWithSubcategories,
             hideValues = uiState.hideValues,
+            currency = uiState.currency,
             suggestedKeyword = suggestedKw,
             hasExactKeywordRule = viewModel.isExactKeywordSaved(suggestedKw),
             onSave = { txId, amountCents, merchantName, categoryId, subcategoryId, timestamp, notes ->
@@ -369,7 +383,8 @@ fun DashboardScreen(
             CategoryDetailSheet(
                 detailState = detailState,
                 hideValues = uiState.hideValues,
-                formatDateTime = ::formatTransactionDateTime,
+                currency = uiState.currency,
+                formatDateTime = { ts -> formatTransactionDateTime(ts, activeLocale) },
                 onTransactionClick = viewModel::openTransactionDetail,
                 onDeleteTransaction = viewModel::deleteTransaction,
                 onDeleteFutureInstallments = viewModel::deleteInstallmentsFrom,
@@ -381,6 +396,7 @@ fun DashboardScreen(
     if (uiState.isAddTransactionSheetVisible) {
         AddTransactionSheet(
             categoriesWithSubcategories = uiState.categoriesWithSubcategories,
+            currency = uiState.currency,
             onSave = { amountCents, merchantName, categoryId, subcategoryId, timestamp, notes, installmentCount, installmentMode ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.addManualTransaction(
@@ -414,14 +430,16 @@ private fun DashboardHeader(
     userAvatarBadge: String,
     hideValues: Boolean,
     periodLabel: String,
+    periodRangeLabel: String,
+    activeLocale: Locale,
     canGoNextMonth: Boolean,
     onAvatarClick: () -> Unit,
     onToggleHideValues: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit
 ) {
-    val greeting = remember(userName) {
-        GreetingFormatter.formatGreeting(LocalTime.now().hour, userName)
+    val greeting = remember(userName, activeLocale) {
+        GreetingFormatter.formatGreeting(LocalTime.now().hour, userName, activeLocale)
     }
 
     Row(
@@ -449,7 +467,7 @@ private fun DashboardHeader(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "meraki",
+                    text = stringResource(R.string.dashboard_brand_title),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = MerakiAcidLime
                 )
@@ -476,7 +494,9 @@ private fun DashboardHeader(
                         } else {
                             Icons.Rounded.Visibility
                         },
-                        contentDescription = if (hideValues) "Mostrar valores" else "Ocultar valores",
+                        contentDescription = stringResource(
+                            if (hideValues) R.string.dashboard_show_values else R.string.dashboard_hide_values
+                        ),
                         tint = if (hideValues) MerakiAcidLime else MerakiTextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -498,18 +518,28 @@ private fun DashboardHeader(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "Mês anterior",
+                            contentDescription = stringResource(R.string.common_previous_month),
                             tint = MerakiTextPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    Text(
-                        text = periodLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MerakiTextPrimary,
-                        maxLines = 1,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(horizontal = 4.dp)
-                    )
+                    ) {
+                        Text(
+                            text = periodLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MerakiTextPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = periodRangeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = MerakiTextSecondary,
+                            maxLines = 1
+                        )
+                    }
                     IconButton(
                         onClick = onNextMonth,
                         enabled = canGoNextMonth,
@@ -517,7 +547,7 @@ private fun DashboardHeader(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Próximo mês",
+                            contentDescription = stringResource(R.string.common_next_month),
                             tint = if (canGoNextMonth) {
                                 MerakiTextPrimary
                             } else {
@@ -538,11 +568,13 @@ private fun HeroBalanceSection(
     overallUsagePercent: Double,
     cyclePace: CyclePaceInfo,
     suggestedDailyExpenseCents: Long?,
-    hideValues: Boolean
+    hideValues: Boolean,
+    currency: SupportedCurrency
 ) {
+    val activeLocale = AppLanguageManager.resolveActiveLocale(LocalContext.current)
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "Saldo disponível no mês",
+            text = stringResource(R.string.dashboard_available_in_cycle),
             style = MaterialTheme.typography.bodyMedium,
             color = MerakiTextSecondary
         )
@@ -550,6 +582,7 @@ private fun HeroBalanceSection(
         MaskedAmountText(
             amountCents = remainingCents,
             hideValues = hideValues,
+            currency = currency,
             style = MaterialTheme.typography.displayLarge.copy(
                 fontSize = 40.sp,
                 lineHeight = 46.sp
@@ -558,37 +591,55 @@ private fun HeroBalanceSection(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "${CurrencyFormatter.formatPercentage(overallUsagePercent)} do orçamento utilizado",
+            text = stringResource(
+                R.string.dashboard_budget_usage_subtitle,
+                CurrencyFormatter.formatPercentage(overallUsagePercent, locale = activeLocale)
+            ),
             style = MaterialTheme.typography.labelMedium,
             color = MerakiTextSecondary
         )
         if (cyclePace.isCurrentCycle && suggestedDailyExpenseCents != null) {
             Spacer(modifier = Modifier.height(8.dp))
+            val daysUntilNextText = formatDaysCount(cyclePace.daysUntilNextCycle)
             Surface(
-                shape = CircleShape,
+                shape = RoundedCornerShape(18.dp),
                 color = MerakiSurface,
                 border = BorderStroke(1.dp, MerakiBorder)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = "Dia ${cyclePace.daysElapsed}/${cyclePace.totalDays} · ritmo livre de ~",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MerakiTextSecondary
-                    )
-                    MaskedAmountText(
-                        amountCents = suggestedDailyExpenseCents,
-                        hideValues = hideValues,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MerakiAcidLime
-                    )
-                    Text(
-                        text = "/dia em gastos",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MerakiTextSecondary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(
+                                R.string.dashboard_pace_prefix,
+                                cyclePace.daysElapsed,
+                                cyclePace.totalDays
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MerakiTextSecondary
+                        )
+                        MaskedAmountText(
+                            amountCents = suggestedDailyExpenseCents,
+                            hideValues = hideValues,
+                            currency = currency,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MerakiAcidLime
+                        )
+                        Text(
+                            text = stringResource(R.string.dashboard_pace_per_day),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MerakiTextSecondary
+                        )
+                    }
+                    if (cyclePace.daysUntilNextCycle > 0) {
+                        Text(
+                            text = stringResource(R.string.dashboard_next_cycle_in, daysUntilNextText),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MerakiTextSecondary
+                        )
+                    }
                 }
             }
         }
@@ -599,7 +650,8 @@ private fun HeroBalanceSection(
 private fun SummaryCardsRow(
     totalIncomeCents: Long,
     totalSpentCents: Long,
-    hideValues: Boolean
+    hideValues: Boolean,
+    currency: SupportedCurrency
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -625,7 +677,7 @@ private fun SummaryCardsRow(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Orçado",
+                text = stringResource(R.string.dashboard_budgeted),
                 style = MaterialTheme.typography.labelMedium,
                 color = MerakiTextSecondary
             )
@@ -633,6 +685,7 @@ private fun SummaryCardsRow(
             MaskedAmountText(
                 amountCents = totalIncomeCents,
                 hideValues = hideValues,
+                currency = currency,
                 style = MaterialTheme.typography.titleMedium,
                 color = MerakiTextPrimary
             )
@@ -658,7 +711,7 @@ private fun SummaryCardsRow(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Utilizado",
+                text = stringResource(R.string.dashboard_spent),
                 style = MaterialTheme.typography.labelMedium,
                 color = MerakiTextSecondary
             )
@@ -666,6 +719,7 @@ private fun SummaryCardsRow(
             MaskedAmountText(
                 amountCents = totalSpentCents,
                 hideValues = hideValues,
+                currency = currency,
                 style = MaterialTheme.typography.titleMedium,
                 color = MerakiTextPrimary
             )
@@ -705,9 +759,9 @@ private fun PendingBanner(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = if (pendingCount == 1) {
-                        "1 gasto aguardando categorização"
+                        stringResource(R.string.dashboard_pending_banner_one)
                     } else {
-                        "$pendingCount gastos aguardando categorização"
+                        stringResource(R.string.dashboard_pending_banner_many, pendingCount)
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = MerakiAcidLime
@@ -715,7 +769,7 @@ private fun PendingBanner(
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = "Ir para Pendentes",
+                contentDescription = stringResource(R.string.dashboard_pending_banner_desc),
                 tint = MerakiAcidLime
             )
         }
@@ -727,6 +781,8 @@ private fun CategoryBudgetCard(
     summary: CategoryBudgetSummary,
     cyclePace: CyclePaceInfo,
     hideValues: Boolean,
+    currency: SupportedCurrency,
+    activeLocale: Locale,
     onClick: () -> Unit
 ) {
     val isGoal = summary.category.type == CategoryType.GOAL
@@ -745,12 +801,26 @@ private fun CategoryBudgetCard(
         BudgetAlertLevel.NORMAL -> MerakiTextSecondary
     }
     val rightStatusText = when {
-        isGoal && summary.alertLevel == BudgetAlertLevel.GOAL_REACHED -> "Meta atingida"
-        isGoal -> "Faltam ${CurrencyFormatter.formatOrMask(summary.remainingCents.coerceAtLeast(0L), hideValues)}"
-        summary.remainingCents < 0L -> "Estourou ${CurrencyFormatter.formatOrMask(-summary.remainingCents, hideValues)}"
-        else -> "Restam ${CurrencyFormatter.formatOrMask(summary.remainingCents, hideValues)}"
+        isGoal && summary.alertLevel == BudgetAlertLevel.GOAL_REACHED ->
+            stringResource(R.string.category_detail_status_goal_reached)
+        isGoal -> stringResource(
+            R.string.dashboard_status_goal_missing,
+            CurrencyFormatter.formatOrMask(summary.remainingCents.coerceAtLeast(0L), hideValues, currency)
+        )
+        summary.remainingCents < 0L -> stringResource(
+            R.string.dashboard_status_exceeded,
+            CurrencyFormatter.formatOrMask(-summary.remainingCents, hideValues, currency)
+        )
+        else -> stringResource(
+            R.string.dashboard_status_remaining,
+            CurrencyFormatter.formatOrMask(summary.remainingCents, hideValues, currency)
+        )
     }
-    val progressValuesText = "${CurrencyFormatter.formatOrMask(summary.spentCents, hideValues)} de ${CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues)}"
+    val progressValuesText = stringResource(
+        R.string.dashboard_spent_of_allocated,
+        CurrencyFormatter.formatOrMask(summary.spentCents, hideValues, currency),
+        CurrencyFormatter.formatOrMask(summary.allocatedCents, hideValues, currency)
+    )
 
     MerakiCard(
         onClick = onClick,
@@ -795,7 +865,7 @@ private fun CategoryBudgetCard(
                 color = if (isGoal) MerakiAcidLime.copy(alpha = 0.14f) else MerakiSurfaceElevated
             ) {
                 Text(
-                    text = if (isGoal) "Meta" else "Teto",
+                    text = stringResource(if (isGoal) R.string.common_goal_badge else R.string.common_cap_badge),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isGoal) MerakiAcidLime else MerakiTextSecondary,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
@@ -852,7 +922,7 @@ private fun CategoryBudgetCard(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = CurrencyFormatter.formatPercentage(summary.usagePercent),
+                text = CurrencyFormatter.formatPercentage(summary.usagePercent, locale = activeLocale),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (summary.alertLevel == BudgetAlertLevel.NORMAL) MerakiTextSecondary else statusColor
             )
@@ -861,7 +931,7 @@ private fun CategoryBudgetCard(
         if (showFastPaceWarning) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Ritmo acima do ciclo (${cyclePace.elapsedPercent}% decorrido)",
+                text = stringResource(R.string.dashboard_pace_above_cycle, cyclePace.elapsedPercent),
                 style = MaterialTheme.typography.labelSmall,
                 color = MerakiAlertWarning
             )
@@ -873,6 +943,7 @@ private fun CategoryBudgetCard(
 private fun RecentTransactionRow(
     item: DashboardTransactionItem,
     hideValues: Boolean,
+    currency: SupportedCurrency,
     formattedDate: String,
     onClick: () -> Unit
 ) {
@@ -955,6 +1026,7 @@ private fun RecentTransactionRow(
             MaskedAmountText(
                 amountCents = item.transaction.amountCents,
                 hideValues = hideValues,
+                currency = currency,
                 style = MaterialTheme.typography.titleSmall,
                 color = MerakiTextPrimary,
                 contentAlignment = Alignment.CenterEnd
@@ -963,15 +1035,30 @@ private fun RecentTransactionRow(
     }
 }
 
-private fun formatTransactionDateTime(epochMillis: Long): String {
+private fun formatTransactionDateTime(epochMillis: Long, locale: Locale): String {
     val dateTime = Instant.ofEpochMilli(epochMillis)
         .atZone(ZoneId.systemDefault())
-    val monthLabel = SHORT_MONTHS_PT_BR[dateTime.monthValue - 1]
-    return "%02d %s · %02d:%02d".format(
-        Locale.US,
-        dateTime.dayOfMonth,
-        monthLabel,
-        dateTime.hour,
-        dateTime.minute
+    val isPt = AppLanguage.isPortuguese(locale)
+    val monthLabel = BillingCycleCalculator.formatShortMonth(
+        monthNumber = dateTime.monthValue,
+        locale = locale,
+        capitalized = !isPt
     )
+    return if (isPt) {
+        "%02d %s · %02d:%02d".format(
+            Locale.US,
+            dateTime.dayOfMonth,
+            monthLabel,
+            dateTime.hour,
+            dateTime.minute
+        )
+    } else {
+        "%s %02d · %02d:%02d".format(
+            Locale.US,
+            monthLabel,
+            dateTime.dayOfMonth,
+            dateTime.hour,
+            dateTime.minute
+        )
+    }
 }

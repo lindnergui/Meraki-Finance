@@ -1,5 +1,8 @@
 package com.meraki.financas.ui.settings
 
+import com.meraki.financas.R
+import com.meraki.financas.ui.util.UiText
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.local.entity.CategoryEntity
@@ -33,7 +36,7 @@ data class DeleteCategoryConfirmation(
 
 sealed interface ManageCategoriesEvent {
     data class ShowSnackbar(
-        val message: String,
+        val message: UiText,
         val isError: Boolean = false
     ) : ManageCategoriesEvent
 }
@@ -147,15 +150,17 @@ class ManageCategoriesViewModel(
                 widgetUpdater.requestUpdateAll()
                 closeEditor()
                 val msg = if (categoryId == null) {
-                    "Categoria criada e porcentagens rebalanceadas para 100%."
+                    UiText.StringResource(R.string.manage_categories_msg_created, name.trim())
                 } else {
-                    "Categoria atualizada."
+                    UiText.StringResource(R.string.manage_categories_msg_updated)
                 }
                 _events.send(ManageCategoriesEvent.ShowSnackbar(msg))
             }.onFailure { error ->
+                val msg = error.message?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+                    ?: UiText.StringResource(R.string.manage_categories_msg_save_error)
                 _events.send(
                     ManageCategoriesEvent.ShowSnackbar(
-                        message = error.message ?: "Não foi possível salvar a categoria.",
+                        message = msg,
                         isError = true
                     )
                 )
@@ -184,11 +189,17 @@ class ManageCategoriesViewModel(
             runCatching {
                 budgetRepository.addSubcategory(categoryId = categoryId, name = clean)
             }.onSuccess {
-                _events.send(ManageCategoriesEvent.ShowSnackbar("Subcategoria \"$clean\" adicionada."))
-            }.onFailure { error ->
                 _events.send(
                     ManageCategoriesEvent.ShowSnackbar(
-                        error.message ?: "Erro ao adicionar subcategoria.",
+                        UiText.StringResource(R.string.manage_categories_msg_sub_added, clean)
+                    )
+                )
+            }.onFailure { error ->
+                val msg = error.message?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+                    ?: UiText.StringResource(R.string.manage_categories_msg_sub_add_error)
+                _events.send(
+                    ManageCategoriesEvent.ShowSnackbar(
+                        msg,
                         isError = true
                     )
                 )
@@ -200,12 +211,18 @@ class ManageCategoriesViewModel(
         viewModelScope.launch {
             budgetRepository.renameSubcategory(subcategoryId = subcategoryId, newName = newName)
                 .onSuccess {
-                    _events.send(ManageCategoriesEvent.ShowSnackbar("Subcategoria renomeada."))
-                }
-                .onFailure { error ->
                     _events.send(
                         ManageCategoriesEvent.ShowSnackbar(
-                            error.message ?: "Erro ao renomear subcategoria.",
+                            UiText.StringResource(R.string.manage_categories_msg_sub_renamed)
+                        )
+                    )
+                }
+                .onFailure { error ->
+                    val msg = error.message?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+                        ?: UiText.StringResource(R.string.manage_categories_msg_sub_rename_error)
+                    _events.send(
+                        ManageCategoriesEvent.ShowSnackbar(
+                            msg,
                             isError = true
                         )
                     )
@@ -216,7 +233,11 @@ class ManageCategoriesViewModel(
     fun deleteSubcategory(subcategoryId: Long) {
         viewModelScope.launch {
             budgetRepository.deleteSubcategory(subcategoryId)
-            _events.send(ManageCategoriesEvent.ShowSnackbar("Subcategoria removida."))
+            _events.send(
+                ManageCategoriesEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.manage_categories_msg_sub_removed)
+                )
+            )
         }
     }
 
@@ -226,7 +247,7 @@ class ManageCategoriesViewModel(
             viewModelScope.launch {
                 _events.send(
                     ManageCategoriesEvent.ShowSnackbar(
-                        "É necessário manter ao menos uma categoria ativa.",
+                        UiText.StringResource(R.string.manage_categories_msg_min_one),
                         isError = true
                     )
                 )
@@ -265,13 +286,15 @@ class ManageCategoriesViewModel(
                 )
                 _events.send(
                     ManageCategoriesEvent.ShowSnackbar(
-                        "Categoria removida e percentuais rebalanceados para 100%."
+                        UiText.StringResource(R.string.manage_categories_msg_deleted)
                     )
                 )
             }.onFailure { error ->
+                val msg = error.message?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+                    ?: UiText.StringResource(R.string.manage_categories_msg_delete_error)
                 _events.send(
                     ManageCategoriesEvent.ShowSnackbar(
-                        error.message ?: "Erro ao excluir categoria.",
+                        msg,
                         isError = true
                     )
                 )

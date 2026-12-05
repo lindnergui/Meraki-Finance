@@ -41,9 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.meraki.financas.R
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
+import com.meraki.financas.domain.model.SupportedCurrency
 import com.meraki.financas.domain.usecase.SplitPartInput
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
@@ -62,6 +65,7 @@ import com.meraki.financas.ui.theme.MerakiSurface
 import com.meraki.financas.ui.theme.MerakiSurfaceElevated
 import com.meraki.financas.ui.theme.MerakiTextPrimary
 import com.meraki.financas.ui.theme.MerakiTextSecondary
+import com.meraki.financas.ui.util.findFallbackSubcategoryId
 
 private data class SplitRowDraft(
     val localId: Int,
@@ -79,6 +83,7 @@ fun SplitTransactionSheet(
     initialCategoryId: Long?,
     initialSubcategoryId: Long?,
     hideValues: Boolean = false,
+    currency: SupportedCurrency = SupportedCurrency.BRL,
     onConfirmSplit: (List<SplitPartInput>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -97,8 +102,7 @@ fun SplitTransactionSheet(
             ?.subcategories
             ?.sortedBy { it.displayOrder }
             .orEmpty()
-        return subs.firstOrNull { it.name.equals("Outros", ignoreCase = true) }?.id
-            ?: subs.firstOrNull()?.id
+        return subs.findFallbackSubcategoryId()
     }
 
     val firstCatId = initialCategoryId?.takeIf { id ->
@@ -136,9 +140,15 @@ fun SplitTransactionSheet(
         else -> MerakiAlertCritical
     }
     val statusLabel = when {
-        remainingCents == 0L -> "Total distribuído corretamente"
-        remainingCents > 0L -> "Falta alocar: ${CurrencyFormatter.formatOrMask(remainingCents, hideValues)}"
-        else -> "Excedeu: ${CurrencyFormatter.formatOrMask(-remainingCents, hideValues)}"
+        remainingCents == 0L -> stringResource(R.string.split_tx_balanced)
+        remainingCents > 0L -> stringResource(
+            R.string.split_tx_remaining,
+            CurrencyFormatter.formatOrMask(remainingCents, hideValues, currency)
+        )
+        else -> stringResource(
+            R.string.split_tx_exceeded,
+            CurrencyFormatter.formatOrMask(-remainingCents, hideValues, currency)
+        )
     }
 
     val canConfirm = rows.size >= 2 &&
@@ -161,7 +171,7 @@ fun SplitTransactionSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Dividir gasto (Split)",
+                text = stringResource(R.string.split_tx_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MerakiTextPrimary
             )
@@ -186,7 +196,7 @@ fun SplitTransactionSheet(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = CurrencyFormatter.formatOrMask(totalAmountCents, hideValues),
+                        text = CurrencyFormatter.formatOrMask(totalAmountCents, hideValues, currency),
                         style = MaterialTheme.typography.titleLarge,
                         color = MerakiAcidLime
                     )
@@ -208,7 +218,7 @@ fun SplitTransactionSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Parte ${index + 1}",
+                            text = stringResource(R.string.split_tx_part_title, index + 1),
                             style = MaterialTheme.typography.labelLarge,
                             color = MerakiAcidLime
                         )
@@ -223,7 +233,7 @@ fun SplitTransactionSheet(
                                     }
                                 ) {
                                     Text(
-                                        text = "Preencher restante",
+                                        text = stringResource(R.string.split_tx_fill_remaining),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MerakiAcidLime
                                     )
@@ -236,7 +246,7 @@ fun SplitTransactionSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Remover parte",
+                                        contentDescription = stringResource(R.string.split_tx_remove_part),
                                         tint = MerakiTextSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -252,7 +262,8 @@ fun SplitTransactionSheet(
                         onAmountCentsChange = { newValue ->
                             rows[index] = rows[index].copy(amountCents = newValue)
                         },
-                        label = "Valor da parte ${index + 1}"
+                        currency = currency,
+                        label = stringResource(R.string.split_tx_part_amount_label, index + 1)
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -338,7 +349,7 @@ fun SplitTransactionSheet(
             }
 
             MerakiPillButton(
-                text = "Adicionar parte",
+                text = stringResource(R.string.split_tx_add_part),
                 variant = MerakiButtonVariant.Secondary,
                 leadingIcon = Icons.Rounded.Add,
                 onClick = {
@@ -357,7 +368,7 @@ fun SplitTransactionSheet(
             )
 
             MerakiPillButton(
-                text = "Confirmar divisão (${rows.size} partes)",
+                text = stringResource(R.string.split_tx_confirm_cta, rows.size),
                 enabled = canConfirm,
                 onClick = {
                     clearKeyboard()

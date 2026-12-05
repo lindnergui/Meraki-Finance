@@ -1,0 +1,13 @@
+Meraki Finance is a 100% offline, local-first, open-source Android budget and expense manager built for maximum privacy. Your financial data and bank notifications never leave your device.
+
+Key features:
+• Flexible percentage envelopes: start from Meraki Default, Classic 50/30/20, or Reserve Focus templates, or customize your own spending caps and savings goals totaling 100%.
+• Smart salary billing cycle: reset your budget on a fixed day of the month (1–28), the Nth business day (e.g. 5th business day), or the last business day.
+• Multi-currency display: choose between BRL (R$), USD ($), EUR (€), and GBP (£) with locale-aware formatting.
+• Bilingual automatic capture (opt-in): locally reads purchase, Pix, debit, and credit alerts from selected Brazilian and global fintech apps (Nubank, Itaú, Inter, C6, Banco do Brasil, Bradesco, Santander, Caixa, BTG, PicPay, Mercado Pago, Wise, Revolut, Google Wallet, Samsung Wallet, and custom packages) with duplicate protection.
+• Smart Pending queue & auto-learning: categorize unmapped notifications in two taps, split expenses across categories, project installment purchases (Nx) across upcoming cycles, and save keyword rules.
+• Recurring fixed expenses: automatically logs monthly fixed bills once per cycle on their due day.
+• Cycle pace & analytics: track daily free pace on the Dashboard, monthly pace markers on category bars, 6-month trends, donut breakdown, and upcoming installment commitments.
+• Native Home Screen Widgets (Jetpack Glance): compact balance summary and category budget widget, both respecting Privacy Mode.
+• Local security & transparency: zero INTERNET permission, optional biometric/PIN app lock, screenshot blocking (FLAG_SECURE), volatile RAM-only capture diagnostics, and bilingual EN / PT-BR in-app language switching.
+• Encrypted offline exports: back up or restore using password-protected AES-256-GCM (.enc.json) or plain JSON, plus UTF-8 CSV statements and paginated A4 monthly PDF reports via Android SAF.

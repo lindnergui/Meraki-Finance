@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -109,6 +110,7 @@ private fun MerakiBottomBarItem(
 ) {
     val contentColor = if (isSelected) MerakiAcidLime else MerakiTextSecondary
     val interactionSource = remember { MutableInteractionSource() }
+    val tabLabel = stringResource(tab.labelRes)
 
     Column(
         modifier = modifier
@@ -135,7 +137,7 @@ private fun MerakiBottomBarItem(
             ) {
                 Icon(
                     imageVector = tab.icon,
-                    contentDescription = tab.label,
+                    contentDescription = tabLabel,
                     tint = contentColor,
                     modifier = Modifier.size(22.dp)
                 )
@@ -166,7 +168,7 @@ private fun MerakiBottomBarItem(
         Spacer(modifier = Modifier.height(3.dp))
 
         Text(
-            text = tab.label,
+            text = tabLabel,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
             ),

@@ -2,9 +2,11 @@ package com.meraki.financas.domain.usecase
 
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.TransactionEntity
+import com.meraki.financas.data.preferences.BudgetSettings
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.AnalyticsOverview
+import com.meraki.financas.domain.model.AppLanguage
 import com.meraki.financas.domain.model.FutureInstallmentMonth
 import com.meraki.financas.domain.model.MerchantSpendItem
 import com.meraki.financas.domain.model.MonthlyBudgetOverview
@@ -12,13 +14,18 @@ import com.meraki.financas.domain.model.MonthlyHistoryPoint
 import com.meraki.financas.domain.model.SubcategorySpendItem
 import com.meraki.financas.domain.util.BillingCycleCalculator
 import com.meraki.financas.domain.util.BillingCyclePeriod
+import com.meraki.financas.domain.util.CurrentDateProvider
+import com.meraki.financas.domain.util.CyclePaceCalculator
 import com.meraki.financas.domain.util.TextNormalizer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveAnalyticsUseCase(
@@ -26,54 +33,128 @@ class ObserveAnalyticsUseCase(
     private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val currentDateProvider: CurrentDateProvider? = null,
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     operator fun invoke(
-        referenceDate: LocalDate = dateProvider()
+        referenceDate: LocalDate = currentDateProvider?.today() ?: dateProvider()
     ): Flow<AnalyticsOverview> {
-        return budgetRepository.settingsFlow.flatMapLatest { settings ->
+        val todayFlow = currentDateProvider?.currentDate ?: flowOf(dateProvider())
+        return combine(budgetRepository.settingsFlow, todayFlow) { settings, today ->
+            settings to today
+        }.flatMapLatest { (settings, today) ->
             val zoneId = zoneIdProvider()
-            val historyPeriods = (HISTORY_MONTHS_COUNT - 1 downTo 0).map { monthsBack ->
-                BillingCycleCalculator.calculate(
-                    referenceDate = referenceDate.minusMonths(monthsBack.toLong()),
-                    billingCycleStartDay = settings.billingCycleStartDay,
-                    zoneId = zoneId
-                )
-            }
-            val oldestStartMillis = historyPeriods.first().startMillis
-            val latestEndMillis = historyPeriods.last().endMillis
+            val locale = localeProvider()
+            val selectedPeriod = BillingCycleCalculator.calculate(
+                referenceDate = referenceDate,
+                billingCycleStartDay = settings.billingCycleStartDay,
+                zoneId = zoneId,
+                mode = settings.billingCycleMode,
+                businessDay = settings.billingCycleBusinessDay,
+                locale = locale
+            )
+            observeAnalyticsForPeriod(
+                selectedPeriod = selectedPeriod,
+                today = today,
+                settings = settings,
+                zoneId = zoneId,
+                locale = locale
+            )
+        }
+    }
 
-            val futurePeriods = (1..FUTURE_INSTALLMENTS_MONTHS_COUNT).map { monthsAhead ->
-                BillingCycleCalculator.calculate(
-                    referenceDate = referenceDate.plusMonths(monthsAhead.toLong()),
-                    billingCycleStartDay = settings.billingCycleStartDay,
-                    zoneId = zoneId
-                )
-            }
-            val futureStartMillis = futurePeriods.first().startMillis
-            val futureEndMillis = futurePeriods.last().endMillis
+    fun observeForOffset(monthOffset: Int): Flow<AnalyticsOverview> {
+        val todayFlow = currentDateProvider?.currentDate ?: flowOf(dateProvider())
+        return combine(budgetRepository.settingsFlow, todayFlow) { settings, today ->
+            settings to today
+        }.flatMapLatest { (settings, today) ->
+            val zoneId = zoneIdProvider()
+            val locale = localeProvider()
+            val selectedPeriod = BillingCycleCalculator.calculateForOffset(
+                today = today,
+                monthOffset = monthOffset,
+                mode = settings.billingCycleMode,
+                fixedDay = settings.billingCycleStartDay,
+                businessDay = settings.billingCycleBusinessDay,
+                zoneId = zoneId,
+                locale = locale
+            )
+            observeAnalyticsForPeriod(
+                selectedPeriod = selectedPeriod,
+                today = today,
+                settings = settings,
+                zoneId = zoneId,
+                locale = locale
+            )
+        }
+    }
 
-            combine(
-                observeMonthlyBudgetUseCase(referenceDate),
-                budgetRepository.observeCategoriesWithSubcategories(),
-                transactionRepository.observeConfirmedInPeriod(
-                    startMillis = oldestStartMillis,
-                    endMillis = latestEndMillis
-                ),
-                transactionRepository.observeConfirmedInstallmentsInRange(
-                    startMillis = futureStartMillis,
-                    endMillis = futureEndMillis
-                )
-            ) { monthlyOverview, categoriesWithSubs, historyTransactions, futureInstallments ->
-                buildAnalyticsOverview(
-                    monthlyOverview = monthlyOverview,
-                    historyPeriods = historyPeriods,
-                    futurePeriods = futurePeriods,
-                    categoriesWithSubs = categoriesWithSubs,
-                    historyTransactions = historyTransactions,
-                    futureInstallmentTransactions = futureInstallments
-                )
-            }
+    private fun observeAnalyticsForPeriod(
+        selectedPeriod: BillingCyclePeriod,
+        today: LocalDate,
+        settings: BudgetSettings,
+        zoneId: ZoneId,
+        locale: Locale
+    ): Flow<AnalyticsOverview> {
+        val selectedYearMonth = YearMonth.from(selectedPeriod.startDate)
+        val historyPeriods = (HISTORY_MONTHS_COUNT - 1 downTo 0).map { monthsBack ->
+            BillingCycleCalculator.calculateForYearMonth(
+                yearMonth = selectedYearMonth.minusMonths(monthsBack.toLong()),
+                mode = settings.billingCycleMode,
+                fixedDay = settings.billingCycleStartDay,
+                businessDay = settings.billingCycleBusinessDay,
+                zoneId = zoneId,
+                locale = locale
+            )
+        }
+        val oldestStartMillis = historyPeriods.first().startMillis
+        val latestEndMillis = historyPeriods.last().endMillis
+
+        val futurePeriods = (1..FUTURE_INSTALLMENTS_MONTHS_COUNT).map { monthsAhead ->
+            BillingCycleCalculator.calculateForYearMonth(
+                yearMonth = selectedYearMonth.plusMonths(monthsAhead.toLong()),
+                mode = settings.billingCycleMode,
+                fixedDay = settings.billingCycleStartDay,
+                businessDay = settings.billingCycleBusinessDay,
+                zoneId = zoneId,
+                locale = locale
+            )
+        }
+        val futureStartMillis = futurePeriods.first().startMillis
+        val futureEndMillis = futurePeriods.last().endMillis
+
+        val cyclePace = CyclePaceCalculator.calculate(
+            period = selectedPeriod,
+            today = today,
+            zoneId = zoneId
+        )
+
+        return combine(
+            observeMonthlyBudgetUseCase.observePeriodOverview(
+                period = selectedPeriod,
+                cyclePace = cyclePace,
+                settings = settings
+            ),
+            budgetRepository.observeCategoriesWithSubcategories(),
+            transactionRepository.observeConfirmedInPeriod(
+                startMillis = oldestStartMillis,
+                endMillis = latestEndMillis
+            ),
+            transactionRepository.observeConfirmedInstallmentsInRange(
+                startMillis = futureStartMillis,
+                endMillis = futureEndMillis
+            )
+        ) { monthlyOverview, categoriesWithSubs, historyTransactions, futureInstallments ->
+            buildAnalyticsOverview(
+                monthlyOverview = monthlyOverview,
+                historyPeriods = historyPeriods,
+                futurePeriods = futurePeriods,
+                categoriesWithSubs = categoriesWithSubs,
+                historyTransactions = historyTransactions,
+                futureInstallmentTransactions = futureInstallments,
+                locale = locale
+            )
         }
     }
 
@@ -83,8 +164,14 @@ class ObserveAnalyticsUseCase(
         futurePeriods: List<BillingCyclePeriod>,
         categoriesWithSubs: List<CategoryWithSubcategories>,
         historyTransactions: List<TransactionEntity>,
-        futureInstallmentTransactions: List<TransactionEntity>
+        futureInstallmentTransactions: List<TransactionEntity>,
+        locale: Locale
     ): AnalyticsOverview {
+        val isPt = AppLanguage.isPortuguese(locale)
+        val emptySubcategoryLabel = if (isPt) "Sem subitem" else "No subcategory"
+        val uncategorizedLabel = if (isPt) "Sem categoria" else "Uncategorized"
+        val defaultMerchantLabel = if (isPt) "Estabelecimento" else "Merchant"
+
         val currentPeriod = monthlyOverview.period
         val currentTransactions = historyTransactions.filter { tx ->
             tx.timestamp >= currentPeriod.startMillis && tx.timestamp < currentPeriod.endMillis
@@ -96,7 +183,7 @@ class ObserveAnalyticsUseCase(
                 .sumOf { it.amountCents }
             MonthlyHistoryPoint(
                 period = period,
-                shortLabel = shortMonthLabel(period.cycleKey),
+                shortLabel = shortMonthLabel(period.cycleKey, locale),
                 spentCents = periodSpent,
                 budgetedCents = monthlyOverview.totalIncomeCents,
                 isSelected = period.cycleKey == currentPeriod.cycleKey
@@ -115,7 +202,7 @@ class ObserveAnalyticsUseCase(
                 Triple(
                     tx.categoryId,
                     tx.subcategoryId,
-                    tx.subcategoryId?.let { subcategoryMap[it]?.name } ?: "Sem subitem"
+                    tx.subcategoryId?.let { subcategoryMap[it]?.name } ?: emptySubcategoryLabel
                 )
             }
             .map { (key, items) ->
@@ -124,7 +211,7 @@ class ObserveAnalyticsUseCase(
                 SubcategorySpendItem(
                     subcategoryId = key.second,
                     subcategoryName = key.third,
-                    categoryName = cat?.name ?: "Sem categoria",
+                    categoryName = cat?.name ?: uncategorizedLabel,
                     categoryIconKey = cat?.iconKey ?: "",
                     spentCents = spent,
                     sharePercent = calculateSharePercent(spent, totalCurrentSpent)
@@ -138,7 +225,7 @@ class ObserveAnalyticsUseCase(
                     .ifBlank { tx.merchantName.trim().lowercase() }
             }
             .map { (_, items) ->
-                val displayName = items.first().merchantName.trim().ifEmpty { "Estabelecimento" }
+                val displayName = items.first().merchantName.trim().ifEmpty { defaultMerchantLabel }
                 val spent = items.sumOf { it.amountCents }
                 MerchantSpendItem(
                     merchantName = displayName,
@@ -160,7 +247,7 @@ class ObserveAnalyticsUseCase(
             } else {
                 FutureInstallmentMonth(
                     period = period,
-                    shortLabel = shortMonthLabel(period.cycleKey),
+                    shortLabel = shortMonthLabel(period.cycleKey, locale),
                     installmentsCount = periodInstallments.size,
                     totalCents = totalCents
                 )
@@ -181,10 +268,10 @@ class ObserveAnalyticsUseCase(
         return (partCents.toDouble() * 100.0) / totalCents.toDouble()
     }
 
-    private fun shortMonthLabel(cycleKey: String): String {
+    private fun shortMonthLabel(cycleKey: String, locale: Locale): String {
         val monthNumber = cycleKey.substringAfter("-", "").toIntOrNull()
         return if (monthNumber != null && monthNumber in 1..12) {
-            SHORT_MONTH_LABELS[monthNumber - 1]
+            BillingCycleCalculator.formatShortMonth(monthNumber, locale, capitalized = true)
         } else {
             cycleKey
         }
@@ -194,9 +281,5 @@ class ObserveAnalyticsUseCase(
         const val HISTORY_MONTHS_COUNT = 6
         const val FUTURE_INSTALLMENTS_MONTHS_COUNT = 6
         private const val TOP_MERCHANTS_LIMIT = 5
-        private val SHORT_MONTH_LABELS = listOf(
-            "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
-            "Jul", "Ago", "Set", "Out", "Nov", "Dez"
-        )
     }
 }
