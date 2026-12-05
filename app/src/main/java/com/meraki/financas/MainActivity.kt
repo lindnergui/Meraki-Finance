@@ -29,12 +29,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
+import java.time.LocalDate
 
 class MainActivity : FragmentActivity() {
 
     private val rootViewModel: RootViewModel by viewModel()
     private val appLockManager: AppLockManager by inject()
 
+    private var lastSyncedRecurringDate: LocalDate? = null
     private val pendingNavigationTrigger = MutableStateFlow(0)
     private val addTransactionTrigger = MutableStateFlow(0)
 
@@ -96,6 +98,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        val today = LocalDate.now()
+        if (lastSyncedRecurringDate != today) {
+            lastSyncedRecurringDate = today
+            rootViewModel.syncRecurringExpenses()
+        }
         val state = rootViewModel.uiState.value
         if (!state.isLoading) {
             appLockManager.onAppForegrounded(

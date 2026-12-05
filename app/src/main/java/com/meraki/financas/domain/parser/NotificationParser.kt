@@ -1,5 +1,6 @@
 package com.meraki.financas.domain.parser
 
+import com.meraki.financas.domain.model.SupportedBankCatalog
 import com.meraki.financas.domain.util.TextNormalizer
 
 data class RawNotificationInput(
@@ -10,16 +11,23 @@ data class RawNotificationInput(
     val timestamp: Long
 )
 
+data class InstallmentHint(
+    val totalInstallments: Int,
+    val amountIsPerInstallment: Boolean
+)
+
 data class ParsedNotification(
     val amountCents: Long,
     val merchantName: String,
     val suggestedKeyword: String,
     val rawText: String,
-    val dedupHash: String
+    val dedupHash: String,
+    val detectedInstallments: Int? = null,
+    val amountIsPerInstallment: Boolean = false
 )
 
 /**
- * Parser puro em Kotlin (sem dependências Android) para notificações do Nubank, Itaú e Google Wallet.
+ * Parser puro em Kotlin (sem dependências Android) para notificações bancárias e carteiras do Brasil.
  */
 class NotificationParser {
 
@@ -35,10 +43,11 @@ class NotificationParser {
             return null
         }
 
-        val amountCents = extractAmountCents(rawText) ?: return null
+        val amountMatch = BRL_AMOUNT_REGEX.find(rawText) ?: return null
+        val amountCents = parseBrlDigitsToCents(amountMatch) ?: return null
         if (amountCents <= 0L) return null
 
-        val isWallet = input.packageName == GOOGLE_WALLET_PACKAGE
+        val isWallet = SupportedBankCatalog.isWalletPackage(input.packageName)
         if (isWallet) {
             if (input.title.isBlank()) return null
         } else {
@@ -47,6 +56,11 @@ class NotificationParser {
             }
             if (!hasOutgoingIndicator) return null
         }
+
+        val installmentHint = extractInstallmentHint(
+            text = rawText,
+            primaryAmountRange = amountMatch.range
+        )
 
         val merchantName = extractMerchantName(
             title = input.title.trim(),
@@ -64,8 +78,45 @@ class NotificationParser {
             merchantName = merchantName,
             suggestedKeyword = suggestedKeyword,
             rawText = rawText,
-            dedupHash = dedupHash
+            dedupHash = dedupHash,
+            detectedInstallments = installmentHint?.totalInstallments,
+            amountIsPerInstallment = installmentHint?.amountIsPerInstallment ?: false
         )
+    }
+
+    fun extractInstallmentHint(
+        text: String,
+        primaryAmountRange: IntRange? = BRL_AMOUNT_REGEX.find(text)?.range
+    ): InstallmentHint? {
+        if (text.isBlank()) return null
+
+        val perInstallmentMatch = INSTALLMENT_WITH_PER_AMOUNT_REGEX.find(text)
+        if (perInstallmentMatch != null) {
+            val count = perInstallmentMatch.groupValues[1].toIntOrNull()
+            if (count != null && count in MIN_INSTALLMENTS..MAX_INSTALLMENTS) {
+                val perAmountRange = perInstallmentMatch.groups[2]?.range
+                val primaryMatchesPerAmount = primaryAmountRange == null ||
+                    perAmountRange == null ||
+                    primaryAmountRange.first >= perInstallmentMatch.range.first
+                return InstallmentHint(
+                    totalInstallments = count,
+                    amountIsPerInstallment = primaryMatchesPerAmount
+                )
+            }
+        }
+
+        val countMatch = INSTALLMENT_COUNT_REGEX.find(text)
+        if (countMatch != null) {
+            val count = countMatch.groupValues[1].toIntOrNull()
+            if (count != null && count in MIN_INSTALLMENTS..MAX_INSTALLMENTS) {
+                return InstallmentHint(
+                    totalInstallments = count,
+                    amountIsPerInstallment = false
+                )
+            }
+        }
+
+        return null
     }
 
     fun suggestKeyword(merchantName: String): String {
@@ -102,8 +153,7 @@ class NotificationParser {
         return deduped.joinToString(" ")
     }
 
-    private fun extractAmountCents(text: String): Long? {
-        val match = BRL_AMOUNT_REGEX.find(text) ?: return null
+    private fun parseBrlDigitsToCents(match: MatchResult): Long? {
         val digitsOnly = match.groupValues[1]
             .replace(".", "")
             .replace(",", "")
@@ -118,11 +168,18 @@ class NotificationParser {
         if (isWallet && title.isNotBlank()) {
             val normalizedTitle = TextNormalizer.normalize(title)
             if (normalizedTitle !in GENERIC_WALLET_TITLES) {
-                return cleanTrailingPunctuation(title)
+                return cleanMerchantSuffixes(title).ifBlank { cleanTrailingPunctuation(title) }
             }
         }
 
         val searchTargets = listOf(body, title).filter { it.isNotBlank() }
+
+        for (target in searchTargets) {
+            ESTABELECIMENTO_REGEX.find(target)?.let { match ->
+                val cleaned = cleanMerchantSuffixes(match.groupValues[1])
+                if (cleaned.isNotBlank()) return cleaned
+            }
+        }
 
         for (target in searchTargets) {
             EM_MERCHANT_REGEX.find(target)?.let { match ->
@@ -161,13 +218,26 @@ class NotificationParser {
     }
 
     companion object {
-        private const val GOOGLE_WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
         private const val DEDUP_MERCHANT_PREFIX_LENGTH = 24
         private const val FALLBACK_MERCHANT = "Estabelecimento não identificado"
+        private const val MIN_INSTALLMENTS = 2
+        private const val MAX_INSTALLMENTS = 48
 
         private val BRL_AMOUNT_REGEX = Regex("""R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})""")
+        private val INSTALLMENT_WITH_PER_AMOUNT_REGEX = Regex(
+            """\b(\d{1,2})\s*x\s+de\s+R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})""",
+            RegexOption.IGNORE_CASE
+        )
+        private val INSTALLMENT_COUNT_REGEX = Regex(
+            """(?:\bem\s+|\bparcelad[ao]\s+(?:em\s+)?|\b)(\d{1,2})\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)""",
+            RegexOption.IGNORE_CASE
+        )
+        private val ESTABELECIMENTO_REGEX = Regex(
+            """\b(?:no\s+)?estabelecimento\s*:?\s*(?!R\$)(.+)""",
+            RegexOption.IGNORE_CASE
+        )
         private val EM_MERCHANT_REGEX = Regex(
-            """\bem\s+(?!R\$|\d{2}/\d{2})(.+)""",
+            """\bem\s+(?!R\$|\d{2}/\d{2}|\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|seu\s+cart[aã]o\b|sua\s+conta\b|parcelas?\b)(.+)""",
             RegexOption.IGNORE_CASE
         )
         private val PARA_MERCHANT_REGEX = Regex(
@@ -175,7 +245,7 @@ class NotificationParser {
             RegexOption.IGNORE_CASE
         )
         private val BANK_SUFFIX_REGEX = Regex(
-            """\s+(?:para\s+o\s+cart[aã]o|no\s+cart[aã]o|com\s+o\s+cart[aã]o|do\s+cart[aã]o|cart[aã]o\s+(?:com\s+)?final|no\s+valor\s+de|com\s+final|final\s+\d{4}|[àa]s\s+\d{1,2}[:h]\d{2}|em\s+\d{2}/\d{2}|no\s+dia\s+\d{2}/\d{2}|pelo\s+app)\b.*""",
+            """(?:\s*,\s*|\s+)(?:(?:para\s+o\s+cart[aã]o|no\s+cart[aã]o|com\s+o\s+cart[aã]o|do\s+cart[aã]o|cart[aã]o\s+(?:com\s+)?final|no\s+valor\s+de|com\s+final|final\s+\d{4}|[àa]s\s+\d{1,2}[:h]\d{2}|em\s+\d{2}/\d{2}|no\s+dia\s+\d{2}/\d{2}|em\s+\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|parcelad[ao]\s+em\s+\d{1,2}\s*(?:x(?![a-zA-Z0-9])|vezes\b|parcelas?\b)|aprovada|pelo\s+app)\b|(?:de\s+)?R\$\s?\d|\d{1,2}\s*x\s+de\s+R\$).*""",
             RegexOption.IGNORE_CASE
         )
         private val GATEWAY_PREFIX_REGEX = Regex(
@@ -205,7 +275,13 @@ class NotificationParser {
             "codigo de verificacao",
             "token",
             "oferta",
-            "promocao"
+            "promocao",
+            "compra negada",
+            "compra recusada",
+            "transacao negada",
+            "transacao recusada",
+            "compra cancelada",
+            "saldo insuficiente"
         )
 
         private val OUTGOING_INDICATORS = listOf(
@@ -215,15 +291,22 @@ class NotificationParser {
             "pix enviado",
             "transferencia enviada",
             "enviou um pix",
+            "transferiu",
             "enviou",
             "enviado",
             "pagamento",
+            "pagamento aprovado",
+            "boleto pago",
+            "debito automatico",
             "voce pagou",
             "pagou",
             "debito",
             "credito",
             "saque",
-            "cartao"
+            "cartao",
+            "pix realizado",
+            "realizou um pix",
+            "aproximacao"
         )
 
         private val GENERIC_WALLET_TITLES = setOf(
@@ -231,6 +314,9 @@ class NotificationParser {
             "carteira",
             "carteira do google",
             "google pay",
+            "samsung wallet",
+            "samsung pay",
+            "carteira samsung",
             "pagamento"
         )
 
@@ -240,12 +326,41 @@ class NotificationParser {
             "itau",
             "itau cartoes",
             "itau personnalite",
+            "banco inter",
+            "inter",
+            "c6 bank",
+            "c6",
+            "banco do brasil",
+            "bb",
+            "ourocard",
+            "bradesco",
+            "bradesco cartoes",
+            "santander",
+            "santander way",
+            "caixa",
+            "caixa economica",
+            "btg",
+            "btg pactual",
+            "xp",
+            "xp investimentos",
+            "neon",
+            "next",
+            "will bank",
+            "pagbank",
+            "pagseguro",
+            "picpay",
+            "mercado pago",
+            "sicredi",
+            "sicoob",
+            "banrisul",
             "compra aprovada",
             "compra no credito",
             "compra no debito",
             "pix enviado",
+            "pix realizado",
             "transferencia enviada",
             "pagamento efetuado",
+            "boleto pago",
             "notificacao"
         )
     }

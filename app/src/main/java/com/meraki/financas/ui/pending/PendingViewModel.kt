@@ -2,16 +2,19 @@ package com.meraki.financas.ui.pending
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.BudgetAlertLevel
+import com.meraki.financas.domain.model.SupportedBankCatalog
 import com.meraki.financas.domain.parser.NotificationParser
 import com.meraki.financas.domain.usecase.CategorizeTransactionUseCase
+import com.meraki.financas.domain.usecase.CreateInstallmentTransactionsUseCase
 import com.meraki.financas.domain.usecase.EvaluateBudgetAlertUseCase
 import com.meraki.financas.domain.usecase.SplitPartInput
 import com.meraki.financas.domain.usecase.SplitTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.service.MerakiNotificationHelper
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +35,10 @@ private data class PendingSheetSelection(
 class PendingViewModel(
     private val transactionRepository: TransactionRepository,
     budgetRepository: BudgetRepository,
+    private val keywordRuleRepository: KeywordRuleRepository,
     private val notificationParser: NotificationParser,
     private val categorizeTransactionUseCase: CategorizeTransactionUseCase,
+    private val createInstallmentTransactionsUseCase: CreateInstallmentTransactionsUseCase,
     private val evaluateBudgetAlertUseCase: EvaluateBudgetAlertUseCase,
     private val splitTransactionUseCase: SplitTransactionUseCase,
     private val notificationHelper: MerakiNotificationHelper,
@@ -54,10 +59,15 @@ class PendingViewModel(
         isNotificationGranted
     ) { pendingList, categoriesWithSubs, settings, selection, granted ->
         val items = pendingList.map { tx ->
+            val installmentHint = tx.rawNotificationText?.let { raw ->
+                notificationParser.extractInstallmentHint(raw)
+            }
             PendingTransactionItem(
                 transaction = tx,
                 bankLabel = bankDisplayName(tx.sourcePackage),
-                suggestedKeyword = notificationParser.suggestKeyword(tx.merchantName)
+                suggestedKeyword = notificationParser.suggestKeyword(tx.merchantName),
+                detectedInstallments = installmentHint?.totalInstallments,
+                amountIsPerInstallment = installmentHint?.amountIsPerInstallment ?: false
             )
         }
         val selectedItem = selection.categorizeTransactionId?.let { id ->
@@ -108,50 +118,87 @@ class PendingViewModel(
         subcategoryId: Long?,
         saveAsRule: Boolean,
         keyword: String,
-        applyToExistingPending: Boolean
+        applyToExistingPending: Boolean,
+        installmentCount: Int = 1,
+        installmentMode: InstallmentAmountMode = InstallmentAmountMode.TOTAL_AMOUNT
     ) {
         viewModelScope.launch {
             runCatching {
-                val result = categorizeTransactionUseCase(
-                    transactionId = item.transaction.id,
-                    categoryId = categoryId,
-                    subcategoryId = subcategoryId,
-                    saveAsRule = saveAsRule,
-                    keyword = keyword,
-                    applyToExistingPending = applyToExistingPending
-                )
-                sheetSelection.value = PendingSheetSelection()
+                val safeInstallments = installmentCount.coerceAtLeast(1)
+                if (safeInstallments > 1) {
+                    val alertEvent = createInstallmentTransactionsUseCase.confirmPendingAsInstallments(
+                        transaction = item.transaction,
+                        categoryId = categoryId,
+                        subcategoryId = subcategoryId,
+                        totalInstallments = safeInstallments,
+                        baseAmountCents = item.transaction.amountCents,
+                        amountMode = installmentMode
+                    )
+                    val savedRule = if (saveAsRule && keyword.isNotBlank()) {
+                        keywordRuleRepository.saveRule(
+                            rawKeyword = keyword,
+                            categoryId = categoryId,
+                            subcategoryId = subcategoryId
+                        )
+                    } else {
+                        null
+                    }
+                    sheetSelection.value = PendingSheetSelection()
 
-                val txDate = Instant.ofEpochMilli(item.transaction.timestamp)
-                    .atZone(zoneIdProvider())
-                    .toLocalDate()
-                val alertEvent = evaluateBudgetAlertUseCase(
-                    categoryId = categoryId,
-                    referenceDate = txDate
-                )
-                result to alertEvent
-            }.onSuccess { (result, alertEvent) ->
-                alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
-                val countPart = if (result.confirmedCount == 1) {
-                    "1 gasto categorizado"
+                    alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
+                    val rulePart = savedRule?.let { " · regra \"${it.keyword}\" salva" }.orEmpty()
+                    val alertPart = when (alertEvent?.alertLevel) {
+                        BudgetAlertLevel.EXCEEDED_100 ->
+                            " · ${alertEvent.categoryName} atingiu ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}!"
+                        BudgetAlertLevel.WARNING_80 ->
+                            " · ${alertEvent.categoryName} em ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}."
+                        else -> ""
+                    }
+                    PendingEvent.ShowSnackbar(
+                        message = "Compra parcelada em ${safeInstallments}x salva$rulePart$alertPart",
+                        isWarning = alertEvent?.alertLevel == BudgetAlertLevel.WARNING_80,
+                        isCritical = alertEvent?.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                    )
                 } else {
-                    "${result.confirmedCount} gastos categorizados"
-                }
-                val rulePart = result.savedRuleKeyword?.let { " · regra \"$it\" salva" }.orEmpty()
-                val alertPart = when (alertEvent?.alertLevel) {
-                    BudgetAlertLevel.EXCEEDED_100 ->
-                        " · ${alertEvent.categoryName} atingiu ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}!"
-                    BudgetAlertLevel.WARNING_80 ->
-                        " · ${alertEvent.categoryName} em ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}."
-                    else -> ""
-                }
-                _events.send(
+                    val result = categorizeTransactionUseCase(
+                        transactionId = item.transaction.id,
+                        categoryId = categoryId,
+                        subcategoryId = subcategoryId,
+                        saveAsRule = saveAsRule,
+                        keyword = keyword,
+                        applyToExistingPending = applyToExistingPending
+                    )
+                    sheetSelection.value = PendingSheetSelection()
+
+                    val txDate = Instant.ofEpochMilli(item.transaction.timestamp)
+                        .atZone(zoneIdProvider())
+                        .toLocalDate()
+                    val alertEvent = evaluateBudgetAlertUseCase(
+                        categoryId = categoryId,
+                        referenceDate = txDate
+                    )
+                    alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
+                    val countPart = if (result.confirmedCount == 1) {
+                        "1 gasto categorizado"
+                    } else {
+                        "${result.confirmedCount} gastos categorizados"
+                    }
+                    val rulePart = result.savedRuleKeyword?.let { " · regra \"$it\" salva" }.orEmpty()
+                    val alertPart = when (alertEvent?.alertLevel) {
+                        BudgetAlertLevel.EXCEEDED_100 ->
+                            " · ${alertEvent.categoryName} atingiu ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}!"
+                        BudgetAlertLevel.WARNING_80 ->
+                            " · ${alertEvent.categoryName} em ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}."
+                        else -> ""
+                    }
                     PendingEvent.ShowSnackbar(
                         message = "$countPart$rulePart$alertPart",
                         isWarning = alertEvent?.alertLevel == BudgetAlertLevel.WARNING_80,
                         isCritical = alertEvent?.alertLevel == BudgetAlertLevel.EXCEEDED_100
                     )
-                )
+                }
+            }.onSuccess { event ->
+                _events.send(event)
             }.onFailure { error ->
                 _events.send(
                     PendingEvent.ShowSnackbar(
@@ -231,13 +278,7 @@ class PendingViewModel(
     }
 
     companion object {
-        fun bankDisplayName(packageName: String?): String = when (packageName) {
-            "com.nu.production" -> "Nubank"
-            "com.itau" -> "Itaú"
-            "com.itaucard.activity" -> "Itaú Cartões"
-            "com.itau.pers" -> "Itaú Personnalité"
-            BudgetPreferences.GOOGLE_WALLET_PACKAGE -> "Google Wallet"
-            else -> "Notificação"
-        }
+        fun bankDisplayName(packageName: String?): String =
+            SupportedBankCatalog.displayNameFor(packageName) ?: "Notificação"
     }
 }

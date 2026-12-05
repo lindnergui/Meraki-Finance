@@ -185,15 +185,21 @@ class OnboardingViewModel(
         updateCategoryPercentage(categoryId = categoryId, percentage = current + delta)
     }
 
-    fun toggleBankPackage(packageName: String) {
+    fun toggleBankPackages(packages: Set<String>) {
+        if (packages.isEmpty()) return
         _uiState.update { state ->
-            val updated = if (packageName in state.monitoredPackages) {
-                state.monitoredPackages - packageName
+            val currentlyEnabled = packages.any { it in state.monitoredPackages }
+            val updated = if (currentlyEnabled) {
+                state.monitoredPackages - packages
             } else {
-                state.monitoredPackages + packageName
+                state.monitoredPackages + packages
             }
             state.copy(monitoredPackages = updated, errorMessage = null)
         }
+    }
+
+    fun toggleBankPackage(packageName: String) {
+        toggleBankPackages(setOf(packageName))
     }
 
     fun updateNotificationPermissionStatus(granted: Boolean) {

@@ -26,9 +26,17 @@ data class MerchantSpendItem(
     val sharePercent: Double
 )
 
+data class FutureInstallmentMonth(
+    val period: BillingCyclePeriod,
+    val shortLabel: String,
+    val installmentsCount: Int,
+    val totalCents: Long
+)
+
 data class AnalyticsOverview(
     val monthlyOverview: MonthlyBudgetOverview,
     val monthlyHistory: List<MonthlyHistoryPoint>,
     val topSubcategories: List<SubcategorySpendItem>,
-    val topMerchants: List<MerchantSpendItem>
+    val topMerchants: List<MerchantSpendItem>,
+    val futureInstallments: List<FutureInstallmentMonth> = emptyList()
 )

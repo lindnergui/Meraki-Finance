@@ -174,4 +174,162 @@ class NotificationParserTest {
         )
         assertNull(noOutgoingIndicator)
     }
+
+    @Test
+    fun `suporta bancos e carteiras brasileiras do catalogo`() {
+        val ts = 1_797_000_000_000L
+
+        val inter = parser.parse(
+            RawNotificationInput(
+                packageName = "br.com.intermedium",
+                title = "Banco Inter",
+                text = "Compra no débito aprovada de R$ 48,50 em DROGARIA ARAUJO",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(inter)
+        assertEquals(48_50L, inter!!.amountCents)
+        assertEquals("DROGARIA ARAUJO", inter.merchantName)
+
+        val c6 = parser.parse(
+            RawNotificationInput(
+                packageName = "com.c6bank.app",
+                title = "C6 Bank",
+                text = "Compra aprovada no cartão final 4321: R$ 89,90 em CARREFOUR",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(c6)
+        assertEquals(89_90L, c6!!.amountCents)
+        assertEquals("CARREFOUR", c6.merchantName)
+
+        val bb = parser.parse(
+            RawNotificationInput(
+                packageName = "br.com.bb.android",
+                title = "BB",
+                text = "Compra aprovada no cartao final 9988, R$ 74,00, em FARMACIA DROGASIL, em 15/12.",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(bb)
+        assertEquals(74_00L, bb!!.amountCents)
+        assertEquals("FARMACIA DROGASIL", bb.merchantName)
+
+        val bradesco = parser.parse(
+            RawNotificationInput(
+                packageName = "com.bradesco",
+                title = "Bradesco Cartões",
+                text = "Compra aprovada de R$ 119,00 no estabelecimento RENNER em 10/05.",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(bradesco)
+        assertEquals(119_00L, bradesco!!.amountCents)
+        assertEquals("RENNER", bradesco.merchantName)
+
+        val santander = parser.parse(
+            RawNotificationInput(
+                packageName = "com.santander.way",
+                title = "Santander Way",
+                text = "Compra aprovada em ZARA BRASIL de R$ 199,90",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(santander)
+        assertEquals(199_90L, santander!!.amountCents)
+        assertEquals("ZARA BRASIL", santander.merchantName)
+
+        val samsungWallet = parser.parse(
+            RawNotificationInput(
+                packageName = "com.samsung.android.spay",
+                title = "Starbucks",
+                text = "Você pagou R$ 24,50",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(samsungWallet)
+        assertEquals(24_50L, samsungWallet!!.amountCents)
+        assertEquals("Starbucks", samsungWallet.merchantName)
+    }
+
+    @Test
+    fun `detecta parcelamento distinguindo valor total e valor por parcela`() {
+        val ts = 1_797_000_000_000L
+
+        val totalForm = parser.parse(
+            RawNotificationInput(
+                packageName = "com.nu.production",
+                title = "Compra aprovada",
+                text = "Compra de R$ 300,00 APROVADA em LOJA X em 6x no cartão final 1234.",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(totalForm)
+        assertEquals(300_00L, totalForm!!.amountCents)
+        assertEquals("LOJA X", totalForm.merchantName)
+        assertEquals(6, totalForm.detectedInstallments)
+        assertEquals(false, totalForm.amountIsPerInstallment)
+
+        val totalPlusSliceForm = parser.parse(
+            RawNotificationInput(
+                packageName = "com.itaucard.activity",
+                title = "Itaú",
+                text = "Compra de R$ 300,00 em LOJA X em 6x de R$ 50,00",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(totalPlusSliceForm)
+        assertEquals(300_00L, totalPlusSliceForm!!.amountCents)
+        assertEquals(6, totalPlusSliceForm.detectedInstallments)
+        assertEquals(false, totalPlusSliceForm.amountIsPerInstallment)
+
+        val perInstallmentForm = parser.parse(
+            RawNotificationInput(
+                packageName = "br.com.intermedium",
+                title = "Banco Inter",
+                text = "Compra aprovada em LOJA Y em 3x de R$ 50,00",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(perInstallmentForm)
+        assertEquals(50_00L, perInstallmentForm!!.amountCents)
+        assertEquals("LOJA Y", perInstallmentForm.merchantName)
+        assertEquals(3, perInstallmentForm.detectedInstallments)
+        assertEquals(true, perInstallmentForm.amountIsPerInstallment)
+
+        val parceladoForm = parser.parse(
+            RawNotificationInput(
+                packageName = "com.btgpactual.pactualdigital",
+                title = "BTG Pactual",
+                text = "Compra de R$ 1.200,00 parcelado em 10x em AMAZON",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNotNull(parceladoForm)
+        assertEquals(1200_00L, parceladoForm!!.amountCents)
+        assertEquals("AMAZON", parceladoForm.merchantName)
+        assertEquals(10, parceladoForm.detectedInstallments)
+        assertEquals(false, parceladoForm.amountIsPerInstallment)
+
+        val declined = parser.parse(
+            RawNotificationInput(
+                packageName = "com.nu.production",
+                title = "Compra negada",
+                text = "Compra negada de R$ 50,00 em LOJA X por saldo insuficiente.",
+                bigText = null,
+                timestamp = ts
+            )
+        )
+        assertNull(declined)
+    }
 }

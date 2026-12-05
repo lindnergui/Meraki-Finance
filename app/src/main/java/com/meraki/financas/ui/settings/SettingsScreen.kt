@@ -1,6 +1,8 @@
 package com.meraki.financas.ui.settings
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -29,9 +31,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.TableChart
@@ -74,7 +79,6 @@ import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiMonogramLogo
 import com.meraki.financas.ui.components.UserAvatarBadge
-import com.meraki.financas.ui.onboarding.OnboardingUiState
 import com.meraki.financas.ui.pending.SimulateNotificationDialog
 import com.meraki.financas.ui.security.AppLockManager
 import com.meraki.financas.ui.security.BiometricAuthHelper
@@ -396,6 +400,16 @@ fun SettingsScreen(
                             subtitle = uiState.categoriesSummary,
                             onClick = onOpenManageCategories
                         )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = MerakiBorder
+                        )
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Repeat,
+                            title = "Despesas Fixas Recorrentes",
+                            subtitle = uiState.recurringSummary(uiState.settings.hideValues),
+                            onClick = { viewModel.openSheet(SettingsSheet.MANAGE_RECURRING_EXPENSES) }
+                        )
                     }
                 }
 
@@ -479,43 +493,12 @@ fun SettingsScreen(
                             color = MerakiBorder
                         )
 
-                        Text(
-                            text = "Bancos monitorados (Whitelist)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MerakiTextPrimary
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Notifications,
+                            title = "Apps monitorados (Whitelist)",
+                            subtitle = uiState.monitoredAppsSummary,
+                            onClick = { viewModel.openSheet(SettingsSheet.MANAGE_MONITORED_APPS) }
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OnboardingUiState.BANK_OPTIONS.forEach { bank ->
-                            val enabled = bank.packageName in uiState.settings.monitoredPackages
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = bank.displayName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MerakiTextPrimary
-                                    )
-                                    Text(
-                                        text = bank.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MerakiTextSecondary
-                                    )
-                                }
-                                Switch(
-                                    checked = enabled,
-                                    onCheckedChange = { checked ->
-                                        viewModel.toggleMonitoredPackage(bank.packageName, checked)
-                                    },
-                                    colors = merakiSwitchColors()
-                                )
-                            }
-                        }
 
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 12.dp),
@@ -641,8 +624,23 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = Icons.Rounded.Science,
                             title = "Testar captura (Simulador)",
-                            subtitle = "Simule notificações do Nubank ou Itaú no motor local",
+                            subtitle = "Simule notificações de bancos brasileiros no motor local",
                             onClick = { viewModel.openSheet(SettingsSheet.SIMULATE_NOTIFICATION) }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = MerakiBorder
+                        )
+                        val diagSubtitle = if (uiState.settings.diagnosticsCaptureEnabled) {
+                            "Ativo · ${uiState.diagnosticEvents.size} evento(s) em memória RAM"
+                        } else {
+                            "Desativado (opt-in · nada é salvo em disco)"
+                        }
+                        SettingsActionRow(
+                            icon = Icons.Rounded.BugReport,
+                            title = "Diagnóstico de captura (Local / RAM)",
+                            subtitle = diagSubtitle,
+                            onClick = { viewModel.openSheet(SettingsSheet.NOTIFICATION_DIAGNOSTICS) }
                         )
                     }
                 }
@@ -667,7 +665,7 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Meraki Finanças",
+                                        text = "Meraki Finance",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MerakiTextPrimary
                                     )
@@ -762,6 +760,49 @@ fun SettingsScreen(
         SettingsSheet.SIMULATE_NOTIFICATION -> {
             SimulateNotificationDialog(
                 onSimulate = viewModel::simulateNotification,
+                onDismiss = viewModel::closeSheet
+            )
+        }
+
+        SettingsSheet.MANAGE_MONITORED_APPS -> {
+            ManageMonitoredAppsSheet(
+                monitoredPackages = uiState.settings.monitoredPackages,
+                customPackages = uiState.settings.customMonitoredPackages,
+                onToggleBankPackages = viewModel::toggleBankPackages,
+                onAddCustomPackage = viewModel::addCustomMonitoredPackage,
+                onRemoveCustomPackage = viewModel::removeCustomMonitoredPackage,
+                onDismiss = viewModel::closeSheet
+            )
+        }
+
+        SettingsSheet.MANAGE_RECURRING_EXPENSES -> {
+            ManageRecurringExpensesSheet(
+                expenses = uiState.recurringExpenses,
+                categoriesWithSubcategories = uiState.categoriesWithSubcategories,
+                hideValues = uiState.settings.hideValues,
+                onSaveExpense = viewModel::saveRecurringExpense,
+                onToggleActive = viewModel::toggleRecurringExpenseActive,
+                onDeleteExpense = viewModel::deleteRecurringExpense,
+                onSyncDueNow = viewModel::syncRecurringNow,
+                onDismiss = viewModel::closeSheet
+            )
+        }
+
+        SettingsSheet.NOTIFICATION_DIAGNOSTICS -> {
+            NotificationDiagnosticsSheet(
+                captureEnabled = uiState.settings.diagnosticsCaptureEnabled,
+                events = uiState.diagnosticEvents,
+                hideValues = uiState.settings.hideValues,
+                onToggleCapture = viewModel::setDiagnosticsCaptureEnabled,
+                onCopyReport = {
+                    val report = viewModel.buildDiagnosticsReport()
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(
+                        ClipData.newPlainText("Meraki Finance Diagnóstico", report)
+                    )
+                    viewModel.showInfo("Relatório anonimizado copiado.")
+                },
+                onClearEvents = viewModel::clearDiagnostics,
                 onDismiss = viewModel::closeSheet
             )
         }

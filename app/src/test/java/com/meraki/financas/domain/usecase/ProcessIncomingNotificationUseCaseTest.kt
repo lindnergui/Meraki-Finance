@@ -239,4 +239,75 @@ class ProcessIncomingNotificationUseCaseTest {
         assertEquals(1950L, auto.amountCents)
         assertEquals(1L, auto.categoryId)
     }
+
+    @Test
+    fun `diagnostico registra apenas apps monitorados quando capture esta ativado`() = runTest {
+        val diagnosticsBuffer = com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer()
+        val useCaseWithDiagnostics = ProcessIncomingNotificationUseCase(
+            notificationParser = com.meraki.financas.domain.parser.NotificationParser(),
+            budgetPreferences = budgetPreferences,
+            transactionRepository = transactionRepository,
+            matchKeywordRuleUseCase = matchKeywordRuleUseCase,
+            keywordRuleRepository = keywordRuleRepository,
+            evaluateBudgetAlertUseCase = evaluateBudgetAlertUseCase,
+            zoneIdProvider = { java.time.ZoneOffset.UTC },
+            diagnosticsBuffer = diagnosticsBuffer
+        )
+
+        coEvery { budgetPreferences.getSnapshot() } returns com.meraki.financas.data.preferences.BudgetSettings(
+            monitoredPackages = setOf("com.nu.production"),
+            customMonitoredPackages = setOf("com.custom.bank"),
+            diagnosticsCaptureEnabled = true
+        )
+
+        // Pacote fora da whitelist nunca entra no buffer mesmo com diagnostico ligado
+        useCaseWithDiagnostics(
+            RawNotificationInput(
+                packageName = "com.whatsapp",
+                title = "Chat",
+                text = "Comprei R$ 50,00 em LOJA",
+                bigText = null,
+                timestamp = 1_797_000_000_000L
+            )
+        )
+        assertEquals(0, diagnosticsBuffer.events.value.size)
+
+        // Pacote customizado na whitelist registra quando diagnostico esta ativo
+        coEvery {
+            transactionRepository.isNotificationDuplicate(any(), any(), any(), any(), any())
+        } returns false
+        coEvery { keywordRuleRepository.getAllRulesOrderedForMatching() } returns emptyList()
+        coEvery { transactionRepository.insert(any()) } returns 123L
+
+        useCaseWithDiagnostics(
+            RawNotificationInput(
+                packageName = "com.custom.bank",
+                title = "Compra aprovada",
+                text = "Compra de R$ 75,00 em LIVRARIA CULTURA em 3x",
+                bigText = null,
+                timestamp = 1_797_000_010_000L
+            )
+        )
+        assertEquals(1, diagnosticsBuffer.events.value.size)
+        val logged = diagnosticsBuffer.events.value.first()
+        assertEquals("com.custom.bank", logged.packageName)
+        assertEquals(3, logged.detectedInstallments)
+        assertEquals(com.meraki.financas.domain.diagnostics.DiagnosticStatus.PARSED_PENDING, logged.status)
+
+        // Quando diagnostico esta desativado, nao registra nada
+        coEvery { budgetPreferences.getSnapshot() } returns com.meraki.financas.data.preferences.BudgetSettings(
+            monitoredPackages = setOf("com.nu.production"),
+            diagnosticsCaptureEnabled = false
+        )
+        useCaseWithDiagnostics(
+            RawNotificationInput(
+                packageName = "com.nu.production",
+                title = "Compra aprovada",
+                text = "Compra de R$ 20,00 em PADARIA",
+                bigText = null,
+                timestamp = 1_797_000_020_000L
+            )
+        )
+        assertEquals(1, diagnosticsBuffer.events.value.size)
+    }
 }

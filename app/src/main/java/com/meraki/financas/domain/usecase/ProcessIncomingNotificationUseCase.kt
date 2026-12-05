@@ -4,7 +4,11 @@ import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.diagnostics.DiagnosticStatus
+import com.meraki.financas.domain.diagnostics.NotificationDiagnosticEvent
+import com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer
 import com.meraki.financas.domain.model.BudgetAlertEvent
+import com.meraki.financas.domain.model.SupportedBankCatalog
 import com.meraki.financas.domain.model.TransactionOrigin
 import com.meraki.financas.domain.model.TransactionStatus
 import com.meraki.financas.domain.parser.NotificationParser
@@ -42,16 +46,36 @@ class ProcessIncomingNotificationUseCase(
     private val matchKeywordRuleUseCase: MatchKeywordRuleUseCase,
     private val keywordRuleRepository: KeywordRuleRepository,
     private val evaluateBudgetAlertUseCase: EvaluateBudgetAlertUseCase,
-    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val diagnosticsBuffer: NotificationDiagnosticsBuffer? = null
 ) {
     suspend operator fun invoke(input: RawNotificationInput): NotificationProcessResult {
         val settings = budgetPreferences.getSnapshot()
-        if (input.packageName !in settings.monitoredPackages) {
+        if (input.packageName !in settings.effectiveMonitoredPackages) {
             return NotificationProcessResult.Ignored(reason = REASON_PACKAGE_NOT_MONITORED)
         }
 
+        val diagnosticsEnabled = settings.diagnosticsCaptureEnabled && diagnosticsBuffer != null
+        val effectiveBody = input.bigText?.takeIf { it.isNotBlank() } ?: input.text
+        val bankName = SupportedBankCatalog.displayNameFor(input.packageName) ?: input.packageName
+
         val parsed = notificationParser.parse(input)
-            ?: return NotificationProcessResult.Ignored(reason = REASON_NOT_A_TRANSACTION)
+        if (parsed == null) {
+            if (diagnosticsEnabled) {
+                diagnosticsBuffer?.record(
+                    NotificationDiagnosticEvent(
+                        timestamp = input.timestamp,
+                        packageName = input.packageName,
+                        bankDisplayName = bankName,
+                        titlePreview = input.title,
+                        bodyPreview = effectiveBody,
+                        status = DiagnosticStatus.REJECTED_NOISE_OR_UNPARSED,
+                        failureReason = REASON_NOT_A_TRANSACTION
+                    )
+                )
+            }
+            return NotificationProcessResult.Ignored(reason = REASON_NOT_A_TRANSACTION)
+        }
 
         val isDuplicate = transactionRepository.isNotificationDuplicate(
             dedupHash = parsed.dedupHash,
@@ -60,6 +84,22 @@ class ProcessIncomingNotificationUseCase(
             timestampMillis = input.timestamp
         )
         if (isDuplicate) {
+            if (diagnosticsEnabled) {
+                diagnosticsBuffer?.record(
+                    NotificationDiagnosticEvent(
+                        timestamp = input.timestamp,
+                        packageName = input.packageName,
+                        bankDisplayName = bankName,
+                        titlePreview = input.title,
+                        bodyPreview = effectiveBody,
+                        status = DiagnosticStatus.SKIPPED_DUPLICATE,
+                        parsedAmountCents = parsed.amountCents,
+                        parsedMerchant = parsed.merchantName,
+                        detectedInstallments = parsed.detectedInstallments,
+                        failureReason = REASON_DUPLICATE
+                    )
+                )
+            }
             return NotificationProcessResult.Ignored(reason = REASON_DUPLICATE)
         }
 
@@ -93,6 +133,22 @@ class ProcessIncomingNotificationUseCase(
                 referenceDate = txLocalDate
             )
 
+            if (diagnosticsEnabled) {
+                diagnosticsBuffer?.record(
+                    NotificationDiagnosticEvent(
+                        timestamp = input.timestamp,
+                        packageName = input.packageName,
+                        bankDisplayName = bankName,
+                        titlePreview = input.title,
+                        bodyPreview = effectiveBody,
+                        status = DiagnosticStatus.PARSED_CONFIRMED,
+                        parsedAmountCents = parsed.amountCents,
+                        parsedMerchant = parsed.merchantName,
+                        detectedInstallments = parsed.detectedInstallments
+                    )
+                )
+            }
+
             NotificationProcessResult.AutoCategorized(
                 transactionId = transactionId,
                 merchantName = parsed.merchantName,
@@ -113,6 +169,22 @@ class ProcessIncomingNotificationUseCase(
                     dedupHash = parsed.dedupHash
                 )
             )
+
+            if (diagnosticsEnabled) {
+                diagnosticsBuffer?.record(
+                    NotificationDiagnosticEvent(
+                        timestamp = input.timestamp,
+                        packageName = input.packageName,
+                        bankDisplayName = bankName,
+                        titlePreview = input.title,
+                        bodyPreview = effectiveBody,
+                        status = DiagnosticStatus.PARSED_PENDING,
+                        parsedAmountCents = parsed.amountCents,
+                        parsedMerchant = parsed.merchantName,
+                        detectedInstallments = parsed.detectedInstallments
+                    )
+                )
+            }
 
             NotificationProcessResult.QueuedAsPending(
                 transactionId = transactionId,

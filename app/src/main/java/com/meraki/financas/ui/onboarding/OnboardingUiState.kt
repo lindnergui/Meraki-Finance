@@ -1,8 +1,10 @@
 package com.meraki.financas.ui.onboarding
 
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.BankCategory
 import com.meraki.financas.domain.model.BudgetTemplates
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedBankCatalog
 
 data class IncomeDraft(
     val localId: Int,
@@ -20,11 +22,15 @@ data class CategoryAllocationDraft(
 )
 
 data class MonitoredBankOption(
-    val packageName: String,
+    val id: String,
     val displayName: String,
     val subtitle: String,
-    val isOptional: Boolean = false
-)
+    val category: BankCategory,
+    val packages: Set<String>
+) {
+    val primaryPackage: String
+        get() = packages.first()
+}
 
 data class OnboardingUiState(
     val isLoading: Boolean = true,
@@ -58,33 +64,19 @@ data class OnboardingUiState(
         get() = categoryDrafts.isNotEmpty() && totalPercentage == 100
 
     companion object {
-        val BANK_OPTIONS: List<MonitoredBankOption> = listOf(
+        val BANK_OPTIONS: List<MonitoredBankOption> = SupportedBankCatalog.ALL.map { bank ->
+            val packageDetail = if (bank.packages.size == 1) {
+                bank.packages.first()
+            } else {
+                "${bank.packages.first()} (+${bank.packages.size - 1})"
+            }
             MonitoredBankOption(
-                packageName = "com.nu.production",
-                displayName = "Nubank",
-                subtitle = "Compras no crédito, débito e Pix"
-            ),
-            MonitoredBankOption(
-                packageName = "com.itau",
-                displayName = "Itaú",
-                subtitle = "Conta corrente e movimentações"
-            ),
-            MonitoredBankOption(
-                packageName = "com.itaucard.activity",
-                displayName = "Itaú Cartões",
-                subtitle = "Notificações de cartão de crédito"
-            ),
-            MonitoredBankOption(
-                packageName = "com.itau.pers",
-                displayName = "Itaú Personnalité",
-                subtitle = "Conta e cartões Personnalité"
-            ),
-            MonitoredBankOption(
-                packageName = BudgetPreferences.GOOGLE_WALLET_PACKAGE,
-                displayName = "Google Wallet",
-                subtitle = "Opcional • Pagamentos por aproximação",
-                isOptional = true
+                id = bank.id,
+                displayName = bank.displayName,
+                subtitle = "${bank.category.labelPtBr} · $packageDetail",
+                category = bank.category,
+                packages = bank.packages
             )
-        )
+        }
     }
 }

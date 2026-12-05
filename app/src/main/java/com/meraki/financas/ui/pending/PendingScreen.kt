@@ -224,7 +224,7 @@ fun PendingScreen(
             item = item,
             hideValues = uiState.hideValues,
             categoriesWithSubcategories = uiState.categoriesWithSubcategories,
-            onConfirm = { categoryId, subcategoryId, saveAsRule, keyword, applyToExisting ->
+            onConfirm = { categoryId, subcategoryId, saveAsRule, keyword, applyToExisting, installmentCount, installmentMode ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.categorizePending(
                     item = item,
@@ -232,7 +232,9 @@ fun PendingScreen(
                     subcategoryId = subcategoryId,
                     saveAsRule = saveAsRule,
                     keyword = keyword,
-                    applyToExistingPending = applyToExisting
+                    applyToExistingPending = applyToExisting,
+                    installmentCount = installmentCount,
+                    installmentMode = installmentMode
                 )
             },
             onSplitClick = { viewModel.openSplitForPending(item.transaction.id) },
@@ -348,7 +350,7 @@ private fun EmptyPendingCard() {
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Novos gastos do Nubank e Itaú que o Meraki ainda não conhece aparecerão aqui.",
+                text = "Novos gastos dos bancos monitorados que o Meraki Finance ainda não conhece aparecerão aqui.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MerakiTextSecondary
             )
@@ -370,17 +372,36 @@ private fun PendingTransactionCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MerakiSurfaceElevated,
-                border = BorderStroke(1.dp, MerakiBorder)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = item.bankLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MerakiAcidLime,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = MerakiSurfaceElevated,
+                    border = BorderStroke(1.dp, MerakiBorder)
+                ) {
+                    Text(
+                        text = item.bankLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MerakiAcidLime,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                if (item.detectedInstallments != null && item.detectedInstallments > 1) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MerakiAcidLime.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "Parcelado ${item.detectedInstallments}x",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MerakiAcidLime,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
 
             Text(

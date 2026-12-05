@@ -9,10 +9,14 @@ import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.preferences.budgetDataStore
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
+import com.meraki.financas.data.repository.RecurringExpenseRepository
 import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer
 import com.meraki.financas.domain.parser.NotificationParser
 import com.meraki.financas.domain.usecase.CategorizeTransactionUseCase
+import com.meraki.financas.domain.usecase.CreateInstallmentTransactionsUseCase
 import com.meraki.financas.domain.usecase.EvaluateBudgetAlertUseCase
+import com.meraki.financas.domain.usecase.GenerateDueRecurringExpensesUseCase
 import com.meraki.financas.domain.usecase.MatchKeywordRuleUseCase
 import com.meraki.financas.domain.usecase.ObserveAnalyticsUseCase
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
@@ -35,7 +39,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
- * Módulo principal do Koin para injeção de dependências do Meraki Finanças.
+ * Módulo principal do Koin para injeção de dependências do Meraki Finance.
  */
 val appModule = module {
     // Banco de Dados (Room + KSP + Migrações Explícitas)
@@ -45,7 +49,7 @@ val appModule = module {
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
         )
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .build()
     }
 
@@ -55,6 +59,7 @@ val appModule = module {
     single { get<AppDatabase>().transactionDao() }
     single { get<AppDatabase>().keywordRuleDao() }
     single { get<AppDatabase>().budgetAlertLogDao() }
+    single { get<AppDatabase>().recurringExpenseDao() }
 
     // Seed Inicial
     single { DatabaseSeeder(get(), get(), get()) }
@@ -67,11 +72,13 @@ val appModule = module {
     single { BudgetRepository(get(), get(), get(), get(), get()) }
     single { TransactionRepository(get()) }
     single { KeywordRuleRepository(get(), get()) }
+    single { RecurringExpenseRepository(get()) }
 
-    // Parser, Notificações & Backup
+    // Parser, Notificações, Diagnóstico & Backup
     single { NotificationParser() }
+    single { NotificationDiagnosticsBuffer() }
     single { MerakiNotificationHelper(androidContext()) }
-    single { BackupManager(get(), get(), get(), get(), get(), get(), get()) }
+    single { BackupManager(get(), get(), get(), get(), get(), get(), get(), get()) }
 
     // UseCases
     factory { ObserveMonthlyBudgetUseCase(get(), get()) }
@@ -79,7 +86,36 @@ val appModule = module {
     factory { MatchKeywordRuleUseCase(get()) }
     factory { CategorizeTransactionUseCase(get(), get(), get()) }
     factory { EvaluateBudgetAlertUseCase(get(), get(), get()) }
-    factory { ProcessIncomingNotificationUseCase(get(), get(), get(), get(), get(), get()) }
+    factory {
+        val database = get<AppDatabase>()
+        CreateInstallmentTransactionsUseCase(
+            transactionRepository = get(),
+            evaluateBudgetAlertUseCase = get(),
+            runInTransaction = { block -> database.withTransaction { block() } }
+        )
+    }
+    factory {
+        val database = get<AppDatabase>()
+        GenerateDueRecurringExpensesUseCase(
+            recurringExpenseRepository = get(),
+            transactionRepository = get(),
+            budgetRepository = get(),
+            evaluateBudgetAlertUseCase = get(),
+            notificationHelper = get(),
+            runInTransaction = { block -> database.withTransaction { block() } }
+        )
+    }
+    factory {
+        ProcessIncomingNotificationUseCase(
+            notificationParser = get(),
+            budgetPreferences = get(),
+            transactionRepository = get(),
+            matchKeywordRuleUseCase = get(),
+            keywordRuleRepository = get(),
+            evaluateBudgetAlertUseCase = get(),
+            diagnosticsBuffer = get()
+        )
+    }
     factory { UpdateTransactionUseCase(get(), get()) }
     factory {
         val database = get<AppDatabase>()
@@ -95,7 +131,7 @@ val appModule = module {
     single { AppLockManager() }
 
     // ViewModels
-    viewModel { RootViewModel(get(), get()) }
+    viewModel { RootViewModel(get(), get(), get()) }
     viewModel { OnboardingViewModel(get(), get()) }
     viewModel {
         DashboardViewModel(
@@ -105,6 +141,7 @@ val appModule = module {
             keywordRuleRepository = get(),
             notificationParser = get(),
             evaluateBudgetAlertUseCase = get(),
+            createInstallmentTransactionsUseCase = get(),
             updateTransactionUseCase = get(),
             splitTransactionUseCase = get(),
             notificationHelper = get()
@@ -114,15 +151,28 @@ val appModule = module {
         PendingViewModel(
             transactionRepository = get(),
             budgetRepository = get(),
+            keywordRuleRepository = get(),
             notificationParser = get(),
             categorizeTransactionUseCase = get(),
+            createInstallmentTransactionsUseCase = get(),
             evaluateBudgetAlertUseCase = get(),
             splitTransactionUseCase = get(),
             notificationHelper = get()
         )
     }
     viewModel { AnalyticsViewModel(get(), get()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
+    viewModel {
+        SettingsViewModel(
+            budgetRepository = get(),
+            keywordRuleRepository = get(),
+            recurringExpenseRepository = get(),
+            generateDueRecurringExpensesUseCase = get(),
+            diagnosticsBuffer = get(),
+            backupManager = get(),
+            processIncomingNotificationUseCase = get(),
+            notificationHelper = get()
+        )
+    }
     viewModel { ManageCategoriesViewModel(get()) }
     viewModel {
         TransactionsViewModel(

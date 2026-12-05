@@ -443,6 +443,7 @@ fun TransactionsScreen(
             onOpenSplit = viewModel::openSplitFromEdit,
             onCreateAutoRule = viewModel::createAutoRule,
             onDelete = viewModel::deleteTransaction,
+            onDeleteFutureInstallments = viewModel::deleteInstallmentsFrom,
             onDismiss = viewModel::closeEditSheet
         )
     }
@@ -539,6 +540,22 @@ private fun LedgerTransactionRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (item.transaction.installmentNumber != null &&
+                            item.transaction.installmentTotal != null &&
+                            item.transaction.installmentTotal > 1
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MerakiAcidLime.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "${item.transaction.installmentNumber}/${item.transaction.installmentTotal}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MerakiAcidLime,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         if (item.transaction.splitGroupId != null) {
                             Surface(
                                 shape = CircleShape,

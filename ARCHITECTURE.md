@@ -1,7 +1,7 @@
-# Meraki Finanças — Arquitetura Oficial
+# Meraki Finance — Arquitetura Oficial
 
-> **Pacote:** `com.meraki.financas`  
-> **Documento:** Fonte única da verdade para todas as fases de desenvolvimento do aplicativo Android nativo **Meraki Finanças**.
+> **Pacote / applicationId:** `com.meraki.financas` *(preservado desde a v0.1.0 para garantir atualizações sem perda de dados)*  
+> **Documento:** Fonte única da verdade para todas as fases de desenvolvimento do aplicativo Android nativo **Meraki Finance**.
 
 ---
 
@@ -81,15 +81,13 @@
 
 ---
 
-## 5. Motor de Notificações (Nubank e Itaú)
+## 5. Motor de Notificações (Ecossistema Bancário Brasileiro)
 
-### Pacotes Monitorados por Padrão (Configuráveis via Whitelist)
+### Bancos e Carteiras Suportados (`SupportedBankCatalog`)
 
-- **Nubank:** `com.nu.production`
-- **Itaú:** `com.itau`
-- **Itaú Cartões:** `com.itaucard.activity`
-- **Itaú Personnalité:** `com.itau.pers`
-- **Google Wallet** *(opcional desativado/ativável)*: `com.google.android.apps.walletnfcrel`
+- **Bancos Digitais:** Nubank, Banco Inter, C6 Bank, BTG Pactual, XP Investimentos, Neon, Next, Will Bank e PagBank.
+- **Bancos Tradicionais:** Itaú / Itaucard / Personnalité, Banco do Brasil / Ourocard, Bradesco, Santander / Way, Caixa Econômica, Sicredi, Sicoob e Banrisul.
+- **Carteiras e Pagamentos:** PicPay, Mercado Pago, Google Wallet e Samsung Wallet, além de packages adicionais configurados manualmente pelo usuário (sem permissão `QUERY_ALL_PACKAGES`).
 
 ### Fluxo de Captura e Processamento
 
@@ -110,15 +108,16 @@ Whitelist
 com.meraki.financas
 ├── data/
 │   ├── backup/ (MerakiBackupModels, BackupManager)
-│   ├── local/ (entity, dao, AppDatabase v2 + MIGRATION_1_2, schemas exportados)
+│   ├── local/ (entity, dao, AppDatabase v3 + MIGRATION_1_2 + MIGRATION_2_3, schemas exportados)
 │   ├── preferences/
-│   └── repository/
+│   └── repository/ (BudgetRepository, TransactionRepository, KeywordRuleRepository, RecurringExpenseRepository)
 ├── di/ (AppModule)
 ├── domain/
-│   ├── model/ (BudgetTemplate, CategoryType, ...)
-│   ├── parser/
-│   ├── usecase/ (UpdateTransactionUseCase, SplitTransactionUseCase, SearchTransactionsUseCase, ...)
-│   └── util/ (BudgetRebalancer, CurrencyFormatter, GreetingFormatter, TextNormalizer, ...)
+│   ├── diagnostics/ (NotificationDiagnosticsBuffer)
+│   ├── model/ (BudgetTemplate, CategoryType, SupportedBankCatalog, AnalyticsModels, ...)
+│   ├── parser/ (NotificationParser)
+│   ├── usecase/ (CreateInstallmentTransactionsUseCase, GenerateDueRecurringExpensesUseCase, UpdateTransactionUseCase, SplitTransactionUseCase, SearchTransactionsUseCase, ...)
+│   └── util/ (InstallmentCalculator, BudgetRebalancer, CurrencyFormatter, GreetingFormatter, TextNormalizer, ...)
 ├── service/
 └── ui/
     ├── theme/
@@ -130,7 +129,7 @@ com.meraki.financas
     ├── pending/
     ├── analytics/
     ├── transactions/ (TransactionsScreen, EditTransactionSheet, SplitTransactionSheet)
-    └── settings/ (SettingsScreen, ManageCategoriesScreen, CategoryEditorSheet, ...)
+    └── settings/ (SettingsScreen, ManageCategoriesScreen, CategoryEditorSheet, ManageMonitoredAppsSheet, ManageRecurringExpensesSheet, NotificationDiagnosticsSheet)
 ```
 
 ---
@@ -153,7 +152,18 @@ com.meraki.financas
 
 ---
 
-## 9. Regras para o Agente
+## 9. Ecossistema Bancário Brasileiro, Parcelamentos, Despesas Recorrentes, Diagnóstico e Migração Room v2 → v3 (`v0.4.0`)
+
+- **Rebrand Preserving App ID:** Toda a identidade visível foi atualizada para **Meraki Finance** (`strings.xml`, UI, Fastlane, README, CI APK `meraki-finance-*.apk` e arquivos de exportação `meraki-finance-*.json/csv`) mantendo `applicationId = "com.meraki.financas"` e package Kotlin intactos para upgrade contínuo.
+- **Banco de Dados (`AppDatabase` v3):** Migração explícita `MIGRATION_2_3` adiciona 5 colunas de parcelamento/recorrência em `transactions` (`installmentGroupId`, `installmentNumber`, `installmentTotal`, `recurringExpenseId`, `recurringCycleKey`) com seus índices, e cria a tabela `recurring_expenses` (`RecurringExpenseEntity`) com FKs para `categories` e `subcategories`. Schema exportado em `app/schemas/.../3.json`. Backups `schemaVersion = 3` preservam despesas recorrentes e whitelist personalizada mantendo compatibilidade com `schemaVersion = 1..2`.
+- **Catálogo Bancário & Parser (`SupportedBankCatalog` & `NotificationParser`):** Cobertura para 21 bancos e carteiras brasileiras (Bancos Digitais, Tradicionais e Carteiras), seletor com busca (`ManageMonitoredAppsSheet`) + adição manual de packages sem `QUERY_ALL_PACKAGES`, e detecção automática de parcelamento em notificações (`em 6x`, `6x de R$ 50,00`, `parcelado em 10x`) distinguindo valor total vs valor da parcela.
+- **Compras Parceladas (`Nx`) & Projeção Futura:** `InstallmentCalculator` distribui centavos exatos com resto na 1ª parcela (`TOTAL_AMOUNT` / `PER_INSTALLMENT`) e `ZonedDateTime.plusMonths()` nos ciclos seguintes; `CreateInstallmentTransactionsUseCase` gera as parcelas atomicamente no Room, `EditTransactionSheet`/`CategoryDetailSheet` oferecem exclusão individual ou em cascata (`só esta parcela` vs `esta e as próximas`), e `AnalyticsScreen` exibe o card **Parcelas Futuras** para os próximos 6 ciclos.
+- **Despesas Fixas Recorrentes (`GenerateDueRecurringExpensesUseCase`):** Gestão em `Ajustes → Orçamento & Renda → Despesas Fixas Recorrentes` (`ManageRecurringExpensesSheet`) com geração automática idempotente por `(recurringExpenseId, cycleKey)` verificando todas as transações (inclusive `DISMISSED`) no início de sessão (`RootViewModel`) e mudança de data (`MainActivity.onStart()`).
+- **Diagnóstico Local em Memória (Opt-in):** `NotificationDiagnosticsBuffer` mantém até 15 eventos recentes exclusivamente em RAM (zero escrita em disco/SQLite, ativo apenas quando `diagnosticsCaptureEnabled = true` e para apps na whitelist) com exportação de relatório anonimizado via `NotificationDiagnosticsSheet`.
+
+---
+
+## 10. Regras para o Agente
 
 1. **Consultar a Arquitetura:** Sempre consultar este arquivo antes de criar novas dependências ou telas.
 2. **Modularidade:** Manter arquivos pequenos, coesos e com nomes claros.

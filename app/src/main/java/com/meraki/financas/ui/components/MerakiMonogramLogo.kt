@@ -22,7 +22,7 @@ private const val LOGO_VIEWPORT = 108f
 private val LogoBackdropGlowColor = Color(0xFF2E3B14)
 
 /**
- * Desenha em Canvas a identidade vetorial oficial do Meraki Finanças
+ * Desenha em Canvas a identidade vetorial oficial do Meraki Finance
  * (mesma geometria proporcional do icone adaptativo de 108x108).
  */
 @Composable

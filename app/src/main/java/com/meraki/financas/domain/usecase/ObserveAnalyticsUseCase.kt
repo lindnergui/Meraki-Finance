@@ -5,6 +5,7 @@ import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.AnalyticsOverview
+import com.meraki.financas.domain.model.FutureInstallmentMonth
 import com.meraki.financas.domain.model.MerchantSpendItem
 import com.meraki.financas.domain.model.MonthlyBudgetOverview
 import com.meraki.financas.domain.model.MonthlyHistoryPoint
@@ -42,19 +43,35 @@ class ObserveAnalyticsUseCase(
             val oldestStartMillis = historyPeriods.first().startMillis
             val latestEndMillis = historyPeriods.last().endMillis
 
+            val futurePeriods = (1..FUTURE_INSTALLMENTS_MONTHS_COUNT).map { monthsAhead ->
+                BillingCycleCalculator.calculate(
+                    referenceDate = referenceDate.plusMonths(monthsAhead.toLong()),
+                    billingCycleStartDay = settings.billingCycleStartDay,
+                    zoneId = zoneId
+                )
+            }
+            val futureStartMillis = futurePeriods.first().startMillis
+            val futureEndMillis = futurePeriods.last().endMillis
+
             combine(
                 observeMonthlyBudgetUseCase(referenceDate),
                 budgetRepository.observeCategoriesWithSubcategories(),
                 transactionRepository.observeConfirmedInPeriod(
                     startMillis = oldestStartMillis,
                     endMillis = latestEndMillis
+                ),
+                transactionRepository.observeConfirmedInstallmentsInRange(
+                    startMillis = futureStartMillis,
+                    endMillis = futureEndMillis
                 )
-            ) { monthlyOverview, categoriesWithSubs, historyTransactions ->
+            ) { monthlyOverview, categoriesWithSubs, historyTransactions, futureInstallments ->
                 buildAnalyticsOverview(
                     monthlyOverview = monthlyOverview,
                     historyPeriods = historyPeriods,
+                    futurePeriods = futurePeriods,
                     categoriesWithSubs = categoriesWithSubs,
-                    historyTransactions = historyTransactions
+                    historyTransactions = historyTransactions,
+                    futureInstallmentTransactions = futureInstallments
                 )
             }
         }
@@ -63,8 +80,10 @@ class ObserveAnalyticsUseCase(
     private fun buildAnalyticsOverview(
         monthlyOverview: MonthlyBudgetOverview,
         historyPeriods: List<BillingCyclePeriod>,
+        futurePeriods: List<BillingCyclePeriod>,
         categoriesWithSubs: List<CategoryWithSubcategories>,
-        historyTransactions: List<TransactionEntity>
+        historyTransactions: List<TransactionEntity>,
+        futureInstallmentTransactions: List<TransactionEntity>
     ): AnalyticsOverview {
         val currentPeriod = monthlyOverview.period
         val currentTransactions = historyTransactions.filter { tx ->
@@ -131,11 +150,29 @@ class ObserveAnalyticsUseCase(
             .sortedByDescending { it.spentCents }
             .take(TOP_MERCHANTS_LIMIT)
 
+        val futureInstallments = futurePeriods.mapNotNull { period ->
+            val periodInstallments = futureInstallmentTransactions.filter { tx ->
+                tx.timestamp >= period.startMillis && tx.timestamp < period.endMillis
+            }
+            val totalCents = periodInstallments.sumOf { it.amountCents }
+            if (totalCents <= 0L) {
+                null
+            } else {
+                FutureInstallmentMonth(
+                    period = period,
+                    shortLabel = shortMonthLabel(period.cycleKey),
+                    installmentsCount = periodInstallments.size,
+                    totalCents = totalCents
+                )
+            }
+        }
+
         return AnalyticsOverview(
             monthlyOverview = monthlyOverview,
             monthlyHistory = monthlyHistory,
             topSubcategories = topSubcategories,
-            topMerchants = topMerchants
+            topMerchants = topMerchants,
+            futureInstallments = futureInstallments
         )
     }
 
@@ -155,6 +192,7 @@ class ObserveAnalyticsUseCase(
 
     companion object {
         const val HISTORY_MONTHS_COUNT = 6
+        const val FUTURE_INSTALLMENTS_MONTHS_COUNT = 6
         private const val TOP_MERCHANTS_LIMIT = 5
         private val SHORT_MONTH_LABELS = listOf(
             "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",

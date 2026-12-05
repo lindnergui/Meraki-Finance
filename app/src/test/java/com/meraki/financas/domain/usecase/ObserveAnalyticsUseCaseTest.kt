@@ -95,6 +95,7 @@ class ObserveAnalyticsUseCaseTest {
             val all = listOf(julyTx, novTx) + decTxs
             flowOf(all.filter { it.timestamp >= start && it.timestamp < end })
         }
+        every { transactionRepository.observeConfirmedInstallmentsInRange(any(), any()) } returns flowOf(emptyList())
 
         val analytics = createUseCase().invoke(LocalDate.of(2026, 12, 15)).first()
 
@@ -132,6 +133,7 @@ class ObserveAnalyticsUseCaseTest {
         every { budgetRepository.observeCategoriesWithSubcategories() } returns flowOf(categoriesWithSubs)
         every { transactionRepository.observePendingCount() } returns flowOf(0)
         every { transactionRepository.observeConfirmedInPeriod(any(), any()) } returns flowOf(emptyList())
+        every { transactionRepository.observeConfirmedInstallmentsInRange(any(), any()) } returns flowOf(emptyList())
 
         val analytics = createUseCase().invoke(LocalDate.of(2026, 12, 15)).first()
 
@@ -139,7 +141,48 @@ class ObserveAnalyticsUseCaseTest {
         assertTrue(analytics.monthlyHistory.all { it.spentCents == 0L })
         assertTrue(analytics.topSubcategories.isEmpty())
         assertTrue(analytics.topMerchants.isEmpty())
+        assertTrue(analytics.futureInstallments.isEmpty())
         assertEquals(0.0, analytics.monthlyOverview.overallUsagePercent, 0.0001)
+    }
+
+    @Test
+    fun `projeta compromissos futuros de parcelas apenas nos ciclos com saldo positivo`() = runTest {
+        val janInstallment1 = confirmedTx(10L, 10_000L, "Notebook", 1L, 12L, utcMillis(2027, 1, 15)).copy(
+            installmentGroupId = "g1",
+            installmentNumber = 2,
+            installmentTotal = 4
+        )
+        val janInstallment2 = confirmedTx(11L, 5_000L, "Curso", 1L, 12L, utcMillis(2027, 1, 20)).copy(
+            installmentGroupId = "g2",
+            installmentNumber = 2,
+            installmentTotal = 2
+        )
+        val marInstallment = confirmedTx(12L, 10_000L, "Notebook", 1L, 12L, utcMillis(2027, 3, 15)).copy(
+            installmentGroupId = "g1",
+            installmentNumber = 4,
+            installmentTotal = 4
+        )
+
+        every { budgetRepository.settingsFlow } returns flowOf(BudgetSettings(billingCycleStartDay = 1))
+        every { budgetRepository.observeTotalActiveIncomeCents() } returns flowOf(200_000L)
+        every { budgetRepository.observeCategories() } returns flowOf(categories)
+        every { budgetRepository.observeCategoriesWithSubcategories() } returns flowOf(categoriesWithSubs)
+        every { transactionRepository.observePendingCount() } returns flowOf(0)
+        every { transactionRepository.observeConfirmedInPeriod(any(), any()) } returns flowOf(emptyList())
+        every { transactionRepository.observeConfirmedInstallmentsInRange(any(), any()) } returns flowOf(
+            listOf(janInstallment1, janInstallment2, marInstallment)
+        )
+
+        val analytics = createUseCase().invoke(LocalDate.of(2026, 12, 15)).first()
+
+        assertEquals(2, analytics.futureInstallments.size)
+        assertEquals("2027-01", analytics.futureInstallments[0].period.cycleKey)
+        assertEquals(2, analytics.futureInstallments[0].installmentsCount)
+        assertEquals(15_000L, analytics.futureInstallments[0].totalCents)
+
+        assertEquals("2027-03", analytics.futureInstallments[1].period.cycleKey)
+        assertEquals(1, analytics.futureInstallments[1].installmentsCount)
+        assertEquals(10_000L, analytics.futureInstallments[1].totalCents)
     }
 
     private fun confirmedTx(

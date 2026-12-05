@@ -1,10 +1,12 @@
-O Meraki Finanças é um aplicativo Android 100% offline, local-first e de código aberto para controle de orçamento mensal com máxima privacidade. Nenhum dado financeiro ou notificação bancária sai do seu dispositivo.
+O Meraki Finance é um aplicativo Android 100% offline, local-first e de código aberto para controle de orçamento mensal com máxima privacidade. Nenhum dado financeiro ou notificação bancária sai do seu dispositivo.
 
 Principais recursos:
-• Orçamento por envelopes percentuais: distribua sua renda mensal entre categorias personalizadas somando 100% e defina o dia de início do seu ciclo financeiro.
-• Captura automática por notificações: leia notificações de compras do Nubank, Itaú e Google Wallet diretamente no aparelho via NotificationListenerService, com detecção anti-duplicidade.
-• Categorização inteligente com auto-aprendizado: classifique gastos pendentes em poucos toques e salve regras de palavras-chave para categorizar compras futuras automaticamente.
+• Orçamento 100% flexível por envelopes percentuais: use o método Meraki, 50/30/20 ou crie suas próprias categorias e metas somando 100%, definindo o dia de início do seu ciclo financeiro.
+• Captura automática para bancos do Brasil: leia notificações de compras e Pix enviados de mais de 20 bancos e carteiras (Nubank, Itaú, Inter, C6 Bank, BB, Bradesco, Santander, Caixa, BTG, PicPay, Mercado Pago, Google Wallet, Samsung Wallet e apps adicionais), localmente via NotificationListenerService e com detecção anti-duplicidade.
+• Parcelamentos (Nx) e despesas recorrentes: divida compras parceladas com projeção automática nos próximos ciclos e gere despesas fixas recorrentes sem duplicidade.
+• Categorização inteligente com auto-aprendizado: classifique gastos pendentes em poucos toques, divida uma compra entre categorias e salve regras de palavras-chave para automatizar os próximos lançamentos.
 • Alertas locais de limite: receba avisos discretos quando uma categoria atingir 80% ou 100% do limite mensal.
-• Análises nativas e modo privacidade: acompanhe gráficos interativos de distribuição, evolução dos últimos 6 meses e rankings por subcategoria ou estabelecimento, com opção de ocultar valores na tela.
+• Análises nativas e modo privacidade: acompanhe gráficos interativos de distribuição, evolução dos últimos 6 meses, compromissos futuros de parcelas e rankings por subcategoria ou estabelecimento, com opção de ocultar valores na tela.
+• Diagnóstico local de notificações (opt-in): inspecione eventos capturados em memória RAM para validar formatos bancários sem gravar nada em disco.
 • Segurança local: bloqueio opcional por biometria ou PIN do aparelho e proteção contra capturas de tela (FLAG_SECURE).
 • Backup sob seu controle: exporte e restaure seus dados em JSON ou exporte extratos mensais em CSV usando o seletor nativo de arquivos (SAF).

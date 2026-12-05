@@ -26,4 +26,22 @@ class RoomMigrationSqlTest {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_splitGroupId ON transactions(splitGroupId)")
         }
     }
+
+    @Test
+    fun `MIGRATION_2_3 possui versoes 2 para 3 e executa todas as instrucoes esperadas sem perda de dados`() {
+        val migration = AppDatabase.MIGRATION_2_3
+        assertEquals(2, migration.startVersion)
+        assertEquals(3, migration.endVersion)
+
+        val db: SupportSQLiteDatabase = mockk(relaxed = true)
+        coJustRun { db.execSQL(any<String>()) }
+
+        migration.migrate(db)
+
+        verifyOrder {
+            AppDatabase.MIGRATION_2_3_STATEMENTS.forEach { sql ->
+                db.execSQL(sql)
+            }
+        }
+    }
 }

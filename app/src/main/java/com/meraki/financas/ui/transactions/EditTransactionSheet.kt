@@ -105,6 +105,7 @@ fun EditTransactionSheet(
     onOpenSplit: () -> Unit,
     onCreateAutoRule: (rawKeyword: String, categoryId: Long, subcategoryId: Long?) -> Unit,
     onDelete: (Long) -> Unit,
+    onDeleteFutureInstallments: (groupId: String, fromInstallmentNumber: Int) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -184,7 +185,11 @@ fun EditTransactionSheet(
                 color = MerakiTextPrimary
             )
 
-            if (transaction.origin == TransactionOrigin.NOTIFICATION || transaction.splitGroupId != null) {
+            val hasOriginMeta = transaction.origin == TransactionOrigin.NOTIFICATION ||
+                transaction.splitGroupId != null ||
+                (transaction.installmentNumber != null && transaction.installmentTotal != null && transaction.installmentTotal > 1) ||
+                transaction.recurringExpenseId != null
+            if (hasOriginMeta) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (transaction.origin == TransactionOrigin.NOTIFICATION) {
                         Surface(
@@ -209,6 +214,36 @@ fun EditTransactionSheet(
                                 text = "Gasto dividido",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MerakiAcidLime,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (transaction.installmentNumber != null &&
+                        transaction.installmentTotal != null &&
+                        transaction.installmentTotal > 1
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MerakiAcidLime.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "Parcela ${transaction.installmentNumber}/${transaction.installmentTotal}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MerakiAcidLime,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (transaction.recurringExpenseId != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MerakiSurfaceElevated,
+                            border = BorderStroke(1.dp, MerakiBorder)
+                        ) {
+                            Text(
+                                text = "Despesa fixa",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MerakiTextSecondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -498,13 +533,25 @@ fun EditTransactionSheet(
     }
 
     if (confirmDelete) {
+        val groupId = transaction.installmentGroupId
+        val number = transaction.installmentNumber
         DeleteTransactionDialog(
             merchantName = transaction.merchantName,
             amountCents = transaction.amountCents,
             hideValues = hideValues,
+            installmentNumber = transaction.installmentNumber,
+            installmentTotal = transaction.installmentTotal,
             onConfirm = {
                 confirmDelete = false
                 onDelete(transaction.id)
+            },
+            onDeleteFutureInstallments = if (groupId != null && number != null) {
+                {
+                    confirmDelete = false
+                    onDeleteFutureInstallments(groupId, number)
+                }
+            } else {
+                null
             },
             onDismiss = { confirmDelete = false }
         )

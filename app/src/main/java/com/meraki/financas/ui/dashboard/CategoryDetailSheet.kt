@@ -62,6 +62,7 @@ fun CategoryDetailSheet(
     formatDateTime: (Long) -> String,
     onTransactionClick: (Long) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
+    onDeleteFutureInstallments: (groupId: String, fromInstallmentNumber: Int) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -256,11 +257,33 @@ fun CategoryDetailSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.transaction.merchantName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MerakiTextPrimary
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = item.transaction.merchantName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MerakiTextPrimary,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (item.transaction.installmentNumber != null &&
+                                        item.transaction.installmentTotal != null &&
+                                        item.transaction.installmentTotal > 1
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MerakiAcidLime.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = "${item.transaction.installmentNumber}/${item.transaction.installmentTotal}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MerakiAcidLime,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 val subtitle = buildString {
                                     if (!item.subcategoryName.isNullOrBlank()) {
                                         append(item.subcategoryName)
@@ -311,13 +334,26 @@ fun CategoryDetailSheet(
     }
 
     transactionPendingDelete?.let { txItem ->
+        val tx = txItem.transaction
+        val groupId = tx.installmentGroupId
+        val number = tx.installmentNumber
         DeleteTransactionDialog(
-            merchantName = txItem.transaction.merchantName,
-            amountCents = txItem.transaction.amountCents,
+            merchantName = tx.merchantName,
+            amountCents = tx.amountCents,
             hideValues = hideValues,
+            installmentNumber = tx.installmentNumber,
+            installmentTotal = tx.installmentTotal,
             onConfirm = {
-                onDeleteTransaction(txItem.transaction.id)
+                onDeleteTransaction(tx.id)
                 transactionPendingDelete = null
+            },
+            onDeleteFutureInstallments = if (groupId != null && number != null) {
+                {
+                    onDeleteFutureInstallments(groupId, number)
+                    transactionPendingDelete = null
+                }
+            } else {
+                null
             },
             onDismiss = { transactionPendingDelete = null }
         )
@@ -329,9 +365,17 @@ fun DeleteTransactionDialog(
     merchantName: String,
     amountCents: Long,
     hideValues: Boolean = false,
+    installmentNumber: Int? = null,
+    installmentTotal: Int? = null,
     onConfirm: () -> Unit,
+    onDeleteFutureInstallments: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val isInstallmentDelete = onDeleteFutureInstallments != null &&
+        installmentNumber != null &&
+        installmentTotal != null &&
+        installmentTotal > 1
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MerakiSurface,
@@ -339,22 +383,47 @@ fun DeleteTransactionDialog(
         textContentColor = MerakiTextSecondary,
         title = {
             Text(
-                text = "Excluir lançamento?",
+                text = if (isInstallmentDelete) {
+                    "Excluir parcela $installmentNumber/$installmentTotal?"
+                } else {
+                    "Excluir lançamento?"
+                },
                 style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
             Text(
-                text = "Deseja remover \"$merchantName\" (${CurrencyFormatter.formatOrMask(amountCents, hideValues)}) deste ciclo?",
+                text = if (isInstallmentDelete) {
+                    "Deseja excluir somente a parcela $installmentNumber/$installmentTotal de \"$merchantName\" (${CurrencyFormatter.formatOrMask(amountCents, hideValues)}) ou também todas as próximas parcelas?"
+                } else {
+                    "Deseja remover \"$merchantName\" (${CurrencyFormatter.formatOrMask(amountCents, hideValues)}) deste ciclo?"
+                },
                 style = MaterialTheme.typography.bodyMedium
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = "Excluir",
-                    color = MerakiAlertCritical
-                )
+            if (isInstallmentDelete) {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = onConfirm) {
+                        Text(
+                            text = "Excluir só esta parcela",
+                            color = MerakiAcidLime
+                        )
+                    }
+                    TextButton(onClick = { onDeleteFutureInstallments?.invoke() }) {
+                        Text(
+                            text = "Excluir esta e as próximas",
+                            color = MerakiAlertCritical
+                        )
+                    }
+                }
+            } else {
+                TextButton(onClick = onConfirm) {
+                    Text(
+                        text = "Excluir",
+                        color = MerakiAlertCritical
+                    )
+                }
             }
         },
         dismissButton = {

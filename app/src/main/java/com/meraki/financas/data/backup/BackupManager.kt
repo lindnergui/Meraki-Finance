@@ -6,10 +6,12 @@ import com.meraki.financas.data.local.dao.BudgetAlertLogDao
 import com.meraki.financas.data.local.dao.CategoryDao
 import com.meraki.financas.data.local.dao.IncomeSourceDao
 import com.meraki.financas.data.local.dao.KeywordRuleDao
+import com.meraki.financas.data.local.dao.RecurringExpenseDao
 import com.meraki.financas.data.local.dao.TransactionDao
 import com.meraki.financas.data.local.entity.CategoryEntity
 import com.meraki.financas.data.local.entity.IncomeSourceEntity
 import com.meraki.financas.data.local.entity.KeywordRuleEntity
+import com.meraki.financas.data.local.entity.RecurringExpenseEntity
 import com.meraki.financas.data.local.entity.SubcategoryEntity
 import com.meraki.financas.data.local.entity.TransactionEntity
 import com.meraki.financas.data.preferences.BudgetPreferences
@@ -33,6 +35,7 @@ class BackupManager(
     private val keywordRuleDao: KeywordRuleDao,
     private val transactionDao: TransactionDao,
     private val budgetAlertLogDao: BudgetAlertLogDao,
+    private val recurringExpenseDao: RecurringExpenseDao,
     private val budgetPreferences: BudgetPreferences,
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
 ) {
@@ -43,6 +46,7 @@ class BackupManager(
         val subcategories = categoryDao.getAllSubcategories()
         val keywordRules = keywordRuleDao.getAll()
         val transactions = transactionDao.getAllSnapshot()
+        val recurringExpenses = recurringExpenseDao.getAllSnapshot()
 
         val snapshot = MerakiBackupSnapshot(
             schemaVersion = MerakiBackupSnapshot.CURRENT_SCHEMA_VERSION,
@@ -58,7 +62,9 @@ class BackupManager(
                 hideValues = settings.hideValues,
                 biometricLockEnabled = settings.biometricLockEnabled,
                 lockTimeoutSeconds = settings.lockTimeoutSeconds,
-                blockScreenshots = settings.blockScreenshots
+                blockScreenshots = settings.blockScreenshots,
+                customMonitoredPackages = settings.customMonitoredPackages.sorted(),
+                diagnosticsCaptureEnabled = settings.diagnosticsCaptureEnabled
             ),
             incomeSources = incomeSources.map {
                 BackupIncomeSourceDto(
@@ -112,7 +118,25 @@ class BackupManager(
                     timestamp = it.timestamp,
                     dedupHash = it.dedupHash,
                     notes = it.notes,
-                    splitGroupId = it.splitGroupId
+                    splitGroupId = it.splitGroupId,
+                    installmentGroupId = it.installmentGroupId,
+                    installmentNumber = it.installmentNumber,
+                    installmentTotal = it.installmentTotal,
+                    recurringExpenseId = it.recurringExpenseId,
+                    recurringCycleKey = it.recurringCycleKey
+                )
+            },
+            recurringExpenses = recurringExpenses.map {
+                BackupRecurringExpenseDto(
+                    id = it.id,
+                    name = it.name,
+                    amountCents = it.amountCents,
+                    categoryId = it.categoryId,
+                    subcategoryId = it.subcategoryId,
+                    dayOfMonth = it.dayOfMonth,
+                    notes = it.notes,
+                    isActive = it.isActive,
+                    createdAt = it.createdAt
                 )
             }
         )
@@ -190,7 +214,30 @@ class BackupManager(
                 timestamp = dto.timestamp,
                 dedupHash = dto.dedupHash,
                 notes = dto.notes,
-                splitGroupId = dto.splitGroupId?.trim()?.takeIf { it.isNotEmpty() }
+                splitGroupId = dto.splitGroupId?.trim()?.takeIf { it.isNotEmpty() },
+                installmentGroupId = dto.installmentGroupId?.trim()?.takeIf { it.isNotEmpty() },
+                installmentNumber = dto.installmentNumber,
+                installmentTotal = dto.installmentTotal,
+                recurringExpenseId = dto.recurringExpenseId,
+                recurringCycleKey = dto.recurringCycleKey?.trim()?.takeIf { it.isNotEmpty() }
+            )
+        }
+
+        val recurringEntities = snapshot.recurringExpenses.mapNotNull { dto ->
+            val cleanName = dto.name.trim()
+            if (cleanName.isEmpty() || dto.amountCents <= 0L || dto.categoryId !in categoryIds) {
+                return@mapNotNull null
+            }
+            RecurringExpenseEntity(
+                id = dto.id,
+                name = cleanName,
+                amountCents = dto.amountCents,
+                categoryId = dto.categoryId,
+                subcategoryId = dto.subcategoryId?.takeIf { it in subcategoryIds },
+                dayOfMonth = dto.dayOfMonth.coerceIn(1, 31),
+                notes = dto.notes?.trim()?.takeIf { it.isNotEmpty() },
+                isActive = dto.isActive,
+                createdAt = dto.createdAt
             )
         }
 
@@ -200,6 +247,7 @@ class BackupManager(
                 budgetAlertLogDao.deleteAll()
                 transactionDao.deleteAll()
                 keywordRuleDao.deleteAll()
+                recurringExpenseDao.deleteAll()
                 categoryDao.deleteAllSubcategories()
                 categoryDao.deleteAllCategories()
                 incomeSourceDao.deleteAll()
@@ -211,6 +259,9 @@ class BackupManager(
                 }
                 if (incomeEntities.isNotEmpty()) {
                     incomeSourceDao.insertAll(incomeEntities)
+                }
+                if (recurringEntities.isNotEmpty()) {
+                    recurringExpenseDao.insertAll(recurringEntities)
                 }
                 if (keywordEntities.isNotEmpty()) {
                     keywordRuleDao.insertAll(keywordEntities)
@@ -224,6 +275,8 @@ class BackupManager(
             budgetPreferences.setAlertsEnabled(snapshot.preferences.alertsEnabled)
             budgetPreferences.setWarningThresholdPercent(snapshot.preferences.warningThresholdPercent.coerceIn(1, 99))
             budgetPreferences.setMonitoredPackages(snapshot.preferences.monitoredPackages.toSet())
+            budgetPreferences.setCustomMonitoredPackages(snapshot.preferences.customMonitoredPackages.toSet())
+            budgetPreferences.setDiagnosticsCaptureEnabled(snapshot.preferences.diagnosticsCaptureEnabled)
             budgetPreferences.setUserName(snapshot.preferences.userName)
             budgetPreferences.setUserAvatarBadge(snapshot.preferences.userAvatarBadge)
             budgetPreferences.setHideValues(snapshot.preferences.hideValues)
@@ -236,7 +289,8 @@ class BackupManager(
                 categoriesCount = categoryEntities.size,
                 incomeSourcesCount = incomeEntities.size,
                 keywordRulesCount = keywordEntities.size,
-                transactionsCount = transactionEntities.size
+                transactionsCount = transactionEntities.size,
+                recurringExpensesCount = recurringEntities.size
             )
         }
     }

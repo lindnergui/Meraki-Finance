@@ -15,7 +15,9 @@ data class BackupPreferencesDto(
     val hideValues: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val lockTimeoutSeconds: Int = 0,
-    val blockScreenshots: Boolean = false
+    val blockScreenshots: Boolean = false,
+    val customMonitoredPackages: List<String> = emptyList(),
+    val diagnosticsCaptureEnabled: Boolean = false
 )
 
 @Serializable
@@ -70,7 +72,25 @@ data class BackupTransactionDto(
     val timestamp: Long,
     val dedupHash: String? = null,
     val notes: String? = null,
-    val splitGroupId: String? = null
+    val splitGroupId: String? = null,
+    val installmentGroupId: String? = null,
+    val installmentNumber: Int? = null,
+    val installmentTotal: Int? = null,
+    val recurringExpenseId: Long? = null,
+    val recurringCycleKey: String? = null
+)
+
+@Serializable
+data class BackupRecurringExpenseDto(
+    val id: Long,
+    val name: String,
+    val amountCents: Long,
+    val categoryId: Long,
+    val subcategoryId: Long? = null,
+    val dayOfMonth: Int,
+    val notes: String? = null,
+    val isActive: Boolean = true,
+    val createdAt: Long = 0L
 )
 
 @Serializable
@@ -82,11 +102,12 @@ data class MerakiBackupSnapshot(
     val categories: List<BackupCategoryDto>,
     val subcategories: List<BackupSubcategoryDto>,
     val keywordRules: List<BackupKeywordRuleDto>,
-    val transactions: List<BackupTransactionDto>
+    val transactions: List<BackupTransactionDto>,
+    val recurringExpenses: List<BackupRecurringExpenseDto> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
-        val SUPPORTED_SCHEMA_VERSIONS = 1..2
+        const val CURRENT_SCHEMA_VERSION = 3
+        val SUPPORTED_SCHEMA_VERSIONS = 1..3
     }
 }
 
@@ -94,5 +115,6 @@ data class BackupRestoreSummary(
     val categoriesCount: Int,
     val incomeSourcesCount: Int,
     val keywordRulesCount: Int,
-    val transactionsCount: Int
+    val transactionsCount: Int,
+    val recurringExpensesCount: Int = 0
 )

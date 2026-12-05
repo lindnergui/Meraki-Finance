@@ -5,10 +5,17 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.backup.BackupManager
+import com.meraki.financas.data.local.entity.CategoryWithSubcategories
+import com.meraki.financas.data.local.entity.IncomeSourceEntity
+import com.meraki.financas.data.local.entity.KeywordRuleEntity
+import com.meraki.financas.data.preferences.BudgetSettings
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.KeywordRuleRepository
+import com.meraki.financas.data.repository.RecurringExpenseRepository
+import com.meraki.financas.domain.diagnostics.NotificationDiagnosticsBuffer
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.parser.RawNotificationInput
+import com.meraki.financas.domain.usecase.GenerateDueRecurringExpensesUseCase
 import com.meraki.financas.domain.usecase.NotificationProcessResult
 import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
@@ -36,9 +43,19 @@ private data class SettingsLocalState(
     val isBusyBackup: Boolean = false
 )
 
+private data class BaseSettingsData(
+    val sources: List<IncomeSourceEntity>,
+    val categoriesWithSubs: List<CategoryWithSubcategories>,
+    val settings: BudgetSettings,
+    val rules: List<KeywordRuleEntity>
+)
+
 class SettingsViewModel(
     private val budgetRepository: BudgetRepository,
     private val keywordRuleRepository: KeywordRuleRepository,
+    private val recurringExpenseRepository: RecurringExpenseRepository,
+    private val generateDueRecurringExpensesUseCase: GenerateDueRecurringExpensesUseCase,
+    private val diagnosticsBuffer: NotificationDiagnosticsBuffer,
     private val backupManager: BackupManager,
     private val processIncomingNotificationUseCase: ProcessIncomingNotificationUseCase,
     private val notificationHelper: MerakiNotificationHelper
@@ -49,19 +66,32 @@ class SettingsViewModel(
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    private val baseDataFlow = combine(
         budgetRepository.observeAllIncomeSources(),
         budgetRepository.observeCategoriesWithSubcategories(),
         budgetRepository.settingsFlow,
-        keywordRuleRepository.observeAllRules(),
+        keywordRuleRepository.observeAllRules()
+    ) { sources, categoriesWithSubs, settings, rules ->
+        BaseSettingsData(
+            sources = sources,
+            categoriesWithSubs = categoriesWithSubs,
+            settings = settings,
+            rules = rules
+        )
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        baseDataFlow,
+        recurringExpenseRepository.observeAll(),
+        diagnosticsBuffer.events,
         localState
-    ) { sources, categoriesWithSubs, settings, rules, local ->
-        val categoryMap = categoriesWithSubs.associateBy { it.category.id }
-        val subcategoryMap = categoriesWithSubs
+    ) { base, recurringExpenses, diagnosticEvents, local ->
+        val categoryMap = base.categoriesWithSubs.associateBy { it.category.id }
+        val subcategoryMap = base.categoriesWithSubs
             .flatMap { it.subcategories }
             .associateBy { it.id }
 
-        val ruleItems = rules.map { rule ->
+        val ruleItems = base.rules.map { rule ->
             KeywordRuleItem(
                 rule = rule,
                 categoryName = categoryMap[rule.categoryId]?.category?.name ?: "Categoria",
@@ -69,17 +99,19 @@ class SettingsViewModel(
             )
         }
 
-        val activeIncomeTotal = sources
+        val activeIncomeTotal = base.sources
             .filter { it.isActive }
             .sumOf { it.amountCents }
 
         SettingsUiState(
             isLoading = false,
-            incomeSources = sources,
+            incomeSources = base.sources,
             totalIncomeCents = activeIncomeTotal,
-            categoriesWithSubcategories = categoriesWithSubs,
-            settings = settings,
+            categoriesWithSubcategories = base.categoriesWithSubs,
+            settings = base.settings,
             keywordRules = ruleItems,
+            recurringExpenses = recurringExpenses,
+            diagnosticEvents = diagnosticEvents,
             isNotificationAccessGranted = local.isNotificationAccessGranted,
             isPostNotificationsGranted = local.isPostNotificationsGranted,
             activeSheet = local.activeSheet,
@@ -113,6 +145,12 @@ class SettingsViewModel(
     fun showError(message: String) {
         viewModelScope.launch {
             _events.send(SettingsEvent.ShowSnackbar(message = message, isError = true))
+        }
+    }
+
+    fun showInfo(message: String) {
+        viewModelScope.launch {
+            _events.send(SettingsEvent.ShowSnackbar(message = message, isError = false))
         }
     }
 
@@ -213,6 +251,129 @@ class SettingsViewModel(
             budgetRepository.toggleMonitoredPackage(packageName, enabled)
         }
     }
+
+    fun toggleBankPackages(packages: Set<String>, enabled: Boolean) {
+        viewModelScope.launch {
+            budgetRepository.toggleBankPackages(packages, enabled)
+        }
+    }
+
+    fun addCustomMonitoredPackage(packageName: String) {
+        viewModelScope.launch {
+            budgetRepository.addCustomMonitoredPackage(packageName)
+                .onSuccess {
+                    _events.send(SettingsEvent.ShowSnackbar("Pacote ${packageName.trim()} adicionado à whitelist."))
+                }
+                .onFailure { error ->
+                    _events.send(
+                        SettingsEvent.ShowSnackbar(
+                            message = error.message ?: "Não foi possível adicionar o pacote.",
+                            isError = true
+                        )
+                    )
+                }
+        }
+    }
+
+    fun removeCustomMonitoredPackage(packageName: String) {
+        viewModelScope.launch {
+            budgetRepository.removeCustomMonitoredPackage(packageName)
+            _events.send(SettingsEvent.ShowSnackbar("Pacote removido da whitelist."))
+        }
+    }
+
+    fun saveRecurringExpense(
+        existingId: Long?,
+        name: String,
+        amountCents: Long,
+        categoryId: Long,
+        subcategoryId: Long?,
+        dayOfMonth: Int,
+        notes: String?
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                if (existingId == null) {
+                    recurringExpenseRepository.create(
+                        name = name,
+                        amountCents = amountCents,
+                        categoryId = categoryId,
+                        subcategoryId = subcategoryId,
+                        dayOfMonth = dayOfMonth,
+                        notes = notes
+                    )
+                } else {
+                    val current = recurringExpenseRepository.getById(existingId)
+                    if (current != null) {
+                        recurringExpenseRepository.update(
+                            current.copy(
+                                name = name,
+                                amountCents = amountCents,
+                                categoryId = categoryId,
+                                subcategoryId = subcategoryId,
+                                dayOfMonth = dayOfMonth,
+                                notes = notes
+                            )
+                        )
+                    }
+                }
+                generateDueRecurringExpensesUseCase()
+            }.onSuccess { generatedCount ->
+                val extra = if (generatedCount > 0) " ($generatedCount lançada no ciclo atual)" else ""
+                _events.send(SettingsEvent.ShowSnackbar("Despesa fixa salva$extra."))
+            }.onFailure { error ->
+                _events.send(
+                    SettingsEvent.ShowSnackbar(
+                        message = error.message ?: "Não foi possível salvar a despesa fixa.",
+                        isError = true
+                    )
+                )
+            }
+        }
+    }
+
+    fun toggleRecurringExpenseActive(expenseId: Long, isActive: Boolean) {
+        viewModelScope.launch {
+            recurringExpenseRepository.setActive(expenseId, isActive)
+            if (isActive) {
+                generateDueRecurringExpensesUseCase()
+            }
+        }
+    }
+
+    fun deleteRecurringExpense(expenseId: Long) {
+        viewModelScope.launch {
+            recurringExpenseRepository.deleteById(expenseId)
+            _events.send(SettingsEvent.ShowSnackbar("Despesa fixa removida."))
+        }
+    }
+
+    fun syncRecurringNow() {
+        viewModelScope.launch {
+            val count = generateDueRecurringExpensesUseCase()
+            val msg = if (count == 0) {
+                "Todas as despesas fixas devidas já estão lançadas neste ciclo."
+            } else {
+                "$count despesa(s) fixa(s) gerada(s) neste ciclo."
+            }
+            _events.send(SettingsEvent.ShowSnackbar(msg))
+        }
+    }
+
+    fun setDiagnosticsCaptureEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            budgetRepository.setDiagnosticsCaptureEnabled(enabled)
+        }
+    }
+
+    fun clearDiagnostics() {
+        viewModelScope.launch {
+            diagnosticsBuffer.clear()
+            _events.send(SettingsEvent.ShowSnackbar("Diagnóstico limpo."))
+        }
+    }
+
+    fun buildDiagnosticsReport(): String = diagnosticsBuffer.buildAnonymizedReport()
 
     fun setAlertsEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -431,7 +592,7 @@ class SettingsViewModel(
     }
 
     fun suggestedBackupFileName(today: LocalDate = LocalDate.now()): String =
-        "meraki-financas-backup-%04d-%02d-%02d.json".format(
+        "meraki-finance-backup-%04d-%02d-%02d.json".format(
             Locale.US,
             today.year,
             today.monthValue,
@@ -439,7 +600,7 @@ class SettingsViewModel(
         )
 
     fun suggestedCsvFileName(today: LocalDate = LocalDate.now()): String =
-        "meraki-extrato-%04d-%02d.csv".format(
+        "meraki-finance-extrato-%04d-%02d.csv".format(
             Locale.US,
             today.year,
             today.monthValue

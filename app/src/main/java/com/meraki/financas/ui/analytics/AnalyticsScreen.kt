@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meraki.financas.domain.model.FutureInstallmentMonth
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MaskedAmountText
@@ -194,6 +195,110 @@ fun AnalyticsScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            FutureInstallmentsCard(
+                items = overview.futureInstallments,
+                hideValues = uiState.hideValues
+            )
+        }
+    }
+}
+
+@Composable
+private fun FutureInstallmentsCard(
+    items: List<FutureInstallmentMonth>,
+    hideValues: Boolean
+) {
+    MerakiCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Parcelas Futuras",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MerakiTextPrimary
+                )
+                Text(
+                    text = "Compromissos já parcelados nos próximos 6 ciclos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MerakiTextSecondary
+                )
+            }
+            if (items.isNotEmpty()) {
+                val totalFutureCents = items.sumOf { it.totalCents }
+                MaskedAmountText(
+                    amountCents = totalFutureCents,
+                    hideValues = hideValues,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MerakiAcidLime,
+                    contentAlignment = Alignment.CenterEnd
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (items.isEmpty()) {
+            Text(
+                text = "Nenhuma parcela futura prevista nos próximos 6 ciclos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MerakiTextSecondary
+            )
+        } else {
+            val maxMonthCents = items.maxOf { it.totalCents }.coerceAtLeast(1L)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items.forEach { month ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = month.period.labelPtBr,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MerakiTextPrimary
+                                )
+                                Text(
+                                    text = "${month.installmentsCount} parcela(s)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MerakiTextSecondary
+                                )
+                            }
+                            MaskedAmountText(
+                                amountCents = month.totalCents,
+                                hideValues = hideValues,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MerakiTextPrimary,
+                                contentAlignment = Alignment.CenterEnd
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(MerakiSurfaceElevated)
+                        ) {
+                            val fraction = (month.totalCents.toFloat() / maxMonthCents.toFloat())
+                                .coerceIn(0.06f, 1f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(MerakiAcidLime)
+                            )
                         }
                     }
                 }

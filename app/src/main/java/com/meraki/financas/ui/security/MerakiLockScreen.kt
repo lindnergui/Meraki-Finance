@@ -111,7 +111,7 @@ fun MerakiLockScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = if (firstName != null) "Olá, $firstName" else "Meraki Finanças",
+                    text = if (firstName != null) "Olá, $firstName" else "Meraki Finance",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     color = MerakiTextPrimary,
                     textAlign = TextAlign.Center

@@ -1,4 +1,4 @@
-# Regras de ProGuard / R8 para Meraki Finanças
+# Regras de ProGuard / R8 para Meraki Finance
 
 -keepattributes SourceFile,LineNumberTable
 -keepattributes *Annotation*,InnerClasses,Signature

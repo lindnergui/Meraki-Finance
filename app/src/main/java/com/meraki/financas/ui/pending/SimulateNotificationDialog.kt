@@ -129,10 +129,10 @@ fun SimulateNotificationDialog(
             )
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(OnboardingUiState.BANK_OPTIONS, key = { it.packageName }) { option ->
-                    val isSelected = option.packageName == selectedPackage
+                items(OnboardingUiState.BANK_OPTIONS, key = { it.id }) { option ->
+                    val isSelected = selectedPackage in option.packages
                     Surface(
-                        onClick = { selectedPackage = option.packageName },
+                        onClick = { selectedPackage = option.primaryPackage },
                         shape = CircleShape,
                         color = if (isSelected) MerakiAcidLime else MerakiSurfaceElevated,
                         border = if (isSelected) null else BorderStroke(1.dp, MerakiBorder)

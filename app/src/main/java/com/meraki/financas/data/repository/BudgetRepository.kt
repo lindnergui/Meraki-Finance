@@ -13,6 +13,7 @@ import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.preferences.BudgetSettings
 import com.meraki.financas.domain.model.BudgetTemplate
 import com.meraki.financas.domain.model.CategoryType
+import com.meraki.financas.domain.model.SupportedBankCatalog
 import com.meraki.financas.domain.util.BudgetRebalancer
 import kotlinx.coroutines.flow.Flow
 
@@ -399,6 +400,26 @@ class BudgetRepository(
 
     suspend fun toggleMonitoredPackage(packageName: String, enabled: Boolean) =
         preferences.toggleMonitoredPackage(packageName, enabled)
+
+    suspend fun toggleBankPackages(packages: Set<String>, enabled: Boolean) =
+        preferences.toggleBankPackages(packages, enabled)
+
+    suspend fun addCustomMonitoredPackage(packageName: String): Result<Unit> {
+        val normalized = packageName.trim()
+        if (!SupportedBankCatalog.isValidPackageName(normalized)) {
+            return Result.failure(
+                IllegalArgumentException("Package inválido. Use o formato ex.: com.banco.app")
+            )
+        }
+        preferences.addCustomMonitoredPackage(normalized)
+        return Result.success(Unit)
+    }
+
+    suspend fun removeCustomMonitoredPackage(packageName: String) =
+        preferences.removeCustomMonitoredPackage(packageName)
+
+    suspend fun setDiagnosticsCaptureEnabled(enabled: Boolean) =
+        preferences.setDiagnosticsCaptureEnabled(enabled)
 
     suspend fun setUserName(name: String) =
         preferences.setUserName(name)

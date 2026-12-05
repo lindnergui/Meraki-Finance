@@ -1,4 +1,4 @@
-# Meraki Finanças
+# Meraki Finance
 
 Aplicativo Android nativo de controle financeiro pessoal **100% offline e local-first**, desenvolvido em Kotlin e Jetpack Compose com visual dark minimalista de alto contraste (**Meraki Dark + Acid Lime**).
 
@@ -8,7 +8,7 @@ Aplicativo Android nativo de controle financeiro pessoal **100% offline e local-
 
 ## Principais Recursos
 
-- **Captura automática por notificações (Nubank, Itaú e Google Wallet):** lê notificações bancárias localmente via `NotificationListenerService`, filtra entradas/ruídos (Pix recebido, estorno, cashback, OTP) e evita duplicatas em janela de 2 minutos.
+- **Captura automática por notificações (20+ bancos e carteiras do Brasil):** Nubank, Itaú, Inter, C6 Bank, Banco do Brasil, Bradesco, Santander, Caixa, BTG, PicPay, Mercado Pago, Google Wallet, Samsung Wallet e outros apps configurados por você. Lê notificações bancárias localmente via `NotificationListenerService`, filtra entradas/ruídos (Pix recebido, estorno, cashback, OTP) e evita duplicatas em janela de 2 minutos.
 - **Auto-aprendizado de categorias:** gastos desconhecidos vão para a aba **Pendentes**; ao categorizar em um toque, você salva uma regra de palavra-chave para classificar os próximos automaticamente.
 - **Orçamento baseado em renda real:** some múltiplas fontes de entrada (Salário, Freelance, Outros) e divida em categorias que fecham exatamente **100%** (Custos Fixos, Conforto, Metas e Liberdade Financeira).
 - **Alertas de limite (80% e 100%):** notificações locais discretas para categorias de gasto (`EXPENSE`), sem alertas negativos em metas de aporte (`GOAL`).
@@ -31,12 +31,12 @@ Aplicativo Android nativo de controle financeiro pessoal **100% offline e local-
 
 ## Instalação via GitHub Releases
 
-1. Acesse a seção **Releases** do repositório e baixe o arquivo `meraki-financas-vX.Y.Z.apk` (e opcionalmente o `SHA256SUMS.txt` para conferir a integridade).
+1. Acesse a seção **Releases** do repositório e baixe o arquivo `meraki-finance-vX.Y.Z.apk` (e opcionalmente o `SHA256SUMS.txt` para conferir a integridade).
 2. Instale o `.apk` no aparelho Android (Android 8.0 ou superior).
 3. **Importante no Android 13 ou superior (leitura de notificações):**
    - Por ser instalado fora da Play Store, o Android bloqueia por padrão permissões sensíveis como acesso às notificações.
-   - Antes de ativar o leitor no app, abra **Configurações → Apps → Meraki Finanças → menu `⋮` (canto superior direito) → Permitir configurações restritas**.
-   - Depois disso, volte ao app (Onboarding Passo 3 ou **Ajustes → Acesso às Notificações**) e ative o **Meraki Finanças**.
+   - Antes de ativar o leitor no app, abra **Configurações → Apps → Meraki Finance → menu `⋮` (canto superior direito) → Permitir configurações restritas**.
+   - Depois disso, volte ao app (Onboarding Passo 3 ou **Ajustes → Acesso às Notificações**) e ative o **Meraki Finance**.
 
 ---
 

@@ -70,6 +70,44 @@ interface TransactionDao {
 
     @Query(
         """
+        SELECT * FROM transactions
+        WHERE installmentGroupId = :installmentGroupId
+        ORDER BY installmentNumber ASC, timestamp ASC, id ASC
+        """
+    )
+    suspend fun getByInstallmentGroupId(installmentGroupId: String): List<TransactionEntity>
+
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE status = :status
+          AND installmentGroupId IS NOT NULL
+          AND timestamp >= :startMillis
+          AND timestamp < :endMillis
+        ORDER BY timestamp ASC, id ASC
+        """
+    )
+    fun observeConfirmedInstallmentsInRange(
+        startMillis: Long,
+        endMillis: Long,
+        status: TransactionStatus = TransactionStatus.CONFIRMED
+    ): Flow<List<TransactionEntity>>
+
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE recurringExpenseId = :recurringExpenseId
+          AND recurringCycleKey = :recurringCycleKey
+        LIMIT 1
+        """
+    )
+    suspend fun findByRecurringAndCycle(
+        recurringExpenseId: Long,
+        recurringCycleKey: String
+    ): TransactionEntity?
+
+    @Query(
+        """
         SELECT COALESCE(SUM(amountCents), 0) FROM transactions
         WHERE categoryId = :categoryId
           AND status = :status
@@ -167,6 +205,15 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query(
+        """
+        DELETE FROM transactions
+        WHERE installmentGroupId = :installmentGroupId
+          AND installmentNumber >= :fromInstallmentNumber
+        """
+    )
+    suspend fun deleteFutureInstallments(installmentGroupId: String, fromInstallmentNumber: Int)
 
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()

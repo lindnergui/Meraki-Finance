@@ -355,6 +355,7 @@ fun DashboardScreen(
             onOpenSplit = viewModel::openSplitFromEditing,
             onCreateAutoRule = viewModel::createAutoRule,
             onDelete = viewModel::deleteTransaction,
+            onDeleteFutureInstallments = viewModel::deleteInstallmentsFrom,
             onDismiss = viewModel::closeTransactionDetail
         )
     } else {
@@ -365,6 +366,7 @@ fun DashboardScreen(
                 formatDateTime = ::formatTransactionDateTime,
                 onTransactionClick = viewModel::openTransactionDetail,
                 onDeleteTransaction = viewModel::deleteTransaction,
+                onDeleteFutureInstallments = viewModel::deleteInstallmentsFrom,
                 onDismiss = viewModel::closeCategoryDetail
             )
         }
@@ -373,7 +375,7 @@ fun DashboardScreen(
     if (uiState.isAddTransactionSheetVisible) {
         AddTransactionSheet(
             categoriesWithSubcategories = uiState.categoriesWithSubcategories,
-            onSave = { amountCents, merchantName, categoryId, subcategoryId, timestamp, notes ->
+            onSave = { amountCents, merchantName, categoryId, subcategoryId, timestamp, notes, installmentCount, installmentMode ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.addManualTransaction(
                     amountCents = amountCents,
@@ -381,7 +383,9 @@ fun DashboardScreen(
                     categoryId = categoryId,
                     subcategoryId = subcategoryId,
                     timestamp = timestamp,
-                    notes = notes
+                    notes = notes,
+                    installmentCount = installmentCount,
+                    installmentMode = installmentMode
                 )
             },
             onDismiss = viewModel::closeAddTransactionSheet
@@ -845,13 +849,35 @@ private fun RecentTransactionRow(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.transaction.merchantName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MerakiTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = item.transaction.merchantName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MerakiTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.transaction.installmentNumber != null &&
+                            item.transaction.installmentTotal != null &&
+                            item.transaction.installmentTotal > 1
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MerakiAcidLime.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "${item.transaction.installmentNumber}/${item.transaction.installmentTotal}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MerakiAcidLime,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                     val categoryLabel = if (!item.subcategoryName.isNullOrBlank()) {
                         "${item.subcategoryName} · ${item.categoryName}"
                     } else {

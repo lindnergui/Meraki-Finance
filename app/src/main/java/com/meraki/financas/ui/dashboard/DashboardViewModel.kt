@@ -7,12 +7,14 @@ import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.parser.NotificationParser
+import com.meraki.financas.domain.usecase.CreateInstallmentTransactionsUseCase
 import com.meraki.financas.domain.usecase.EvaluateBudgetAlertUseCase
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
 import com.meraki.financas.domain.usecase.SplitPartInput
 import com.meraki.financas.domain.usecase.SplitTransactionUseCase
 import com.meraki.financas.domain.usecase.UpdateTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.InstallmentAmountMode
 import com.meraki.financas.domain.util.TextNormalizer
 import com.meraki.financas.service.MerakiNotificationHelper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +48,7 @@ class DashboardViewModel(
     private val keywordRuleRepository: KeywordRuleRepository,
     private val notificationParser: NotificationParser,
     private val evaluateBudgetAlertUseCase: EvaluateBudgetAlertUseCase,
+    private val createInstallmentTransactionsUseCase: CreateInstallmentTransactionsUseCase,
     private val updateTransactionUseCase: UpdateTransactionUseCase,
     private val splitTransactionUseCase: SplitTransactionUseCase,
     private val notificationHelper: MerakiNotificationHelper,
@@ -233,33 +236,67 @@ class DashboardViewModel(
         categoryId: Long,
         subcategoryId: Long?,
         timestamp: Long,
-        notes: String?
+        notes: String?,
+        installmentCount: Int = 1,
+        installmentMode: InstallmentAmountMode = InstallmentAmountMode.TOTAL_AMOUNT
     ) {
         if (amountCents <= 0L || merchantName.isBlank()) return
 
         viewModelScope.launch {
             runCatching {
-                transactionRepository.addManualTransaction(
-                    amountCents = amountCents,
-                    merchantName = merchantName,
-                    categoryId = categoryId,
-                    subcategoryId = subcategoryId,
-                    timestamp = timestamp,
-                    notes = notes
-                )
-                sheetState.update { it.copy(isAddSheetVisible = false) }
+                val safeInstallments = installmentCount.coerceAtLeast(1)
+                if (safeInstallments > 1) {
+                    val alertEvent = createInstallmentTransactionsUseCase.createManualInstallments(
+                        baseAmountCents = amountCents,
+                        amountMode = installmentMode,
+                        merchantName = merchantName,
+                        categoryId = categoryId,
+                        subcategoryId = subcategoryId,
+                        totalInstallments = safeInstallments,
+                        firstTimestampMillis = timestamp,
+                        notes = notes
+                    )
+                    sheetState.update { it.copy(isAddSheetVisible = false) }
+                    alertEvent to safeInstallments
+                } else {
+                    transactionRepository.addManualTransaction(
+                        amountCents = amountCents,
+                        merchantName = merchantName,
+                        categoryId = categoryId,
+                        subcategoryId = subcategoryId,
+                        timestamp = timestamp,
+                        notes = notes
+                    )
+                    sheetState.update { it.copy(isAddSheetVisible = false) }
 
-                val txLocalDate = Instant.ofEpochMilli(timestamp)
-                    .atZone(zoneIdProvider())
-                    .toLocalDate()
-                evaluateBudgetAlertUseCase(
-                    categoryId = categoryId,
-                    referenceDate = txLocalDate
-                )
-            }.onSuccess { alertEvent ->
+                    val txLocalDate = Instant.ofEpochMilli(timestamp)
+                        .atZone(zoneIdProvider())
+                        .toLocalDate()
+                    evaluateBudgetAlertUseCase(
+                        categoryId = categoryId,
+                        referenceDate = txLocalDate
+                    ) to 1
+                }
+            }.onSuccess { (alertEvent, count) ->
                 val hideValues = uiState.value.hideValues
                 val formattedAmount = CurrencyFormatter.formatOrMask(amountCents, hideValues)
-                if (alertEvent != null) {
+                if (count > 1) {
+                    alertEvent?.let { notificationHelper.notifyBudgetAlert(it) }
+                    val alertSuffix = when (alertEvent?.alertLevel) {
+                        BudgetAlertLevel.EXCEEDED_100 ->
+                            " · Teto atingido em ${alertEvent.categoryName}!"
+                        BudgetAlertLevel.WARNING_80 ->
+                            " · ${alertEvent.categoryName} em ${CurrencyFormatter.formatPercentage(alertEvent.usagePercent)}."
+                        else -> ""
+                    }
+                    _events.send(
+                        DashboardEvent.ShowSnackbar(
+                            message = "Compra parcelada em ${count}x salva ($formattedAmount)$alertSuffix",
+                            isWarning = alertEvent?.alertLevel == BudgetAlertLevel.WARNING_80,
+                            isCritical = alertEvent?.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                        )
+                    )
+                } else if (alertEvent != null) {
                     notificationHelper.notifyBudgetAlert(alertEvent)
                     val percentFormatted = CurrencyFormatter.formatPercentage(alertEvent.usagePercent)
                     val message = when (alertEvent.alertLevel) {
@@ -423,6 +460,19 @@ class DashboardViewModel(
                 )
             }
             _events.send(DashboardEvent.ShowSnackbar("Lançamento excluído."))
+        }
+    }
+
+    fun deleteInstallmentsFrom(installmentGroupId: String, fromInstallmentNumber: Int) {
+        viewModelScope.launch {
+            transactionRepository.deleteFutureInstallments(
+                installmentGroupId = installmentGroupId,
+                fromInstallmentNumber = fromInstallmentNumber
+            )
+            sheetState.update {
+                it.copy(selectedTransactionId = null, splittingTransactionId = null)
+            }
+            _events.send(DashboardEvent.ShowSnackbar("Parcela e próximas removidas."))
         }
     }
 

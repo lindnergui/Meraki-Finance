@@ -253,4 +253,15 @@ class TransactionsViewModel(
             _events.send(TransactionsEvent.ShowSnackbar("Lançamento excluído."))
         }
     }
+
+    fun deleteInstallmentsFrom(installmentGroupId: String, fromInstallmentNumber: Int) {
+        viewModelScope.launch {
+            transactionRepository.deleteFutureInstallments(
+                installmentGroupId = installmentGroupId,
+                fromInstallmentNumber = fromInstallmentNumber
+            )
+            sheetState.value = TransactionsSheetState()
+            _events.send(TransactionsEvent.ShowSnackbar("Parcela e próximas removidas."))
+        }
+    }
 }

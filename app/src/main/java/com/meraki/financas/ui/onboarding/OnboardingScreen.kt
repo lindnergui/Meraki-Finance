@@ -77,6 +77,7 @@ import com.meraki.financas.domain.model.BudgetTemplates
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.model.BankCategory
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.CurrencyInputField
 import com.meraki.financas.ui.components.MerakiBackground
@@ -186,7 +187,7 @@ fun OnboardingScreen(
 
                     else -> NotificationPermissionStepContent(
                         uiState = uiState,
-                        onTogglePackage = viewModel::toggleBankPackage,
+                        onToggleBankPackages = viewModel::toggleBankPackages,
                         onOpenSettings = {
                             val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -715,7 +716,7 @@ private fun AllocationStepContent(
 @Composable
 private fun NotificationPermissionStepContent(
     uiState: OnboardingUiState,
-    onTogglePackage: (String) -> Unit,
+    onToggleBankPackages: (Set<String>) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     LazyColumn(
@@ -732,7 +733,7 @@ private fun NotificationPermissionStepContent(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "O Meraki é 100% offline. Nenhum dado ou notificação sai do seu celular — lemos apenas os apps bancários que você escolher.",
+                    text = "O Meraki Finance é 100% offline. Nenhum dado ou notificação sai do seu celular — lemos apenas os apps bancários que você escolher.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MerakiTextSecondary
                 )
@@ -800,42 +801,55 @@ private fun NotificationPermissionStepContent(
             )
         }
 
-        items(OnboardingUiState.BANK_OPTIONS, key = { it.packageName }) { option ->
-            val enabled = option.packageName in uiState.monitoredPackages
-            MerakiCard(
-                onClick = { onTogglePackage(option.packageName) },
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = option.displayName,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MerakiTextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = option.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MerakiTextSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = { onTogglePackage(option.packageName) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MerakiOnAcidLime,
-                            checkedTrackColor = MerakiAcidLime,
-                            uncheckedThumbColor = MerakiTextSecondary,
-                            uncheckedTrackColor = MerakiSurfaceElevated,
-                            uncheckedBorderColor = MerakiBorder
-                        )
+        BankCategory.entries.forEach { bankCategory ->
+            val groupOptions = OnboardingUiState.BANK_OPTIONS.filter { it.category == bankCategory }
+            if (groupOptions.isNotEmpty()) {
+                item(key = "header_${bankCategory.name}") {
+                    Text(
+                        text = bankCategory.labelPtBr,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MerakiAcidLime,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
+                }
+                items(groupOptions, key = { it.id }) { option ->
+                    val enabled = option.packages.any { it in uiState.monitoredPackages }
+                    MerakiCard(
+                        onClick = { onToggleBankPackages(option.packages) },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = option.displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MerakiTextPrimary
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = option.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MerakiTextSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { onToggleBankPackages(option.packages) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = MerakiOnAcidLime,
+                                    checkedTrackColor = MerakiAcidLime,
+                                    uncheckedThumbColor = MerakiTextSecondary,
+                                    uncheckedTrackColor = MerakiSurfaceElevated,
+                                    uncheckedBorderColor = MerakiBorder
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

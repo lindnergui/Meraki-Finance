@@ -1,0 +1,6 @@
+Meraki Finance v0.4.0:
+• Rebrand completo para Meraki Finance preservando o pacote e todos os dados locais ao atualizar.
+• Expansão do motor de leitura de notificações para 20+ bancos e carteiras digitais brasileiros (Inter, C6 Bank, Banco do Brasil, Bradesco, Santander, Caixa, BTG Pactual, PicPay, Mercado Pago, XP, Neon, Next, Will Bank, PagBank, Sicredi, Sicoob, Banrisul, Samsung Wallet, além de Nubank, Itaú e Google Wallet).
+• Suporte a compras parceladas (Nx) com geração automática das parcelas futuras, gerenciamento de exclusão individual ou das próximas parcelas e projeção de Parcelas Futuras na aba Análises.
+• Despesas fixas recorrentes com lançamento automático e idempotente por ciclo.
+• Painel local de diagnóstico de captura de notificações (opt-in em memória RAM).

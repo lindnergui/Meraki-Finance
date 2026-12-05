@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.repository.BudgetRepository
 import com.meraki.financas.data.repository.TransactionRepository
+import com.meraki.financas.domain.usecase.GenerateDueRecurringExpensesUseCase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class RootUiState(
     val isLoading: Boolean = true,
@@ -21,8 +23,21 @@ data class RootUiState(
 
 class RootViewModel(
     budgetRepository: BudgetRepository,
-    transactionRepository: TransactionRepository
+    transactionRepository: TransactionRepository,
+    private val generateDueRecurringExpensesUseCase: GenerateDueRecurringExpensesUseCase
 ) : ViewModel() {
+
+    init {
+        viewModelScope.launch {
+            generateDueRecurringExpensesUseCase()
+        }
+    }
+
+    fun syncRecurringExpenses() {
+        viewModelScope.launch {
+            generateDueRecurringExpensesUseCase()
+        }
+    }
 
     val uiState: StateFlow<RootUiState> = combine(
         budgetRepository.settingsFlow,

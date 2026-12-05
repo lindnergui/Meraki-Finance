@@ -6,7 +6,9 @@ import com.meraki.financas.data.local.entity.TransactionEntity
 data class PendingTransactionItem(
     val transaction: TransactionEntity,
     val bankLabel: String,
-    val suggestedKeyword: String
+    val suggestedKeyword: String,
+    val detectedInstallments: Int? = null,
+    val amountIsPerInstallment: Boolean = false
 )
 
 data class SimulationPreset(
@@ -64,6 +66,30 @@ data class PendingUiState(
                 packageName = "com.nu.production",
                 title = "Pix enviado",
                 text = "Você enviou um Pix de R$ 150,00 para ACADEMIA SMARTFIT"
+            ),
+            SimulationPreset(
+                id = "inter_debit",
+                label = "Banco Inter Débito",
+                bankLabel = "Banco Inter",
+                packageName = "br.com.intermedium",
+                title = "Banco Inter",
+                text = "Compra no débito aprovada de R$ 48,50 em DROGARIA ARAUJO"
+            ),
+            SimulationPreset(
+                id = "c6_credit",
+                label = "C6 Bank Crédito",
+                bankLabel = "C6 Bank",
+                packageName = "com.c6bank.app",
+                title = "C6 Bank",
+                text = "Compra aprovada no cartão final 4321: R$ 89,90 em CARREFOUR"
+            ),
+            SimulationPreset(
+                id = "nubank_installment",
+                label = "Compra Parcelada (6x)",
+                bankLabel = "Nubank",
+                packageName = "com.nu.production",
+                title = "Compra aprovada",
+                text = "Compra de R$ 300,00 APROVADA em LOJAS AMERICANAS em 6x no cartão final 1234."
             ),
             SimulationPreset(
                 id = "nubank_pix_in",

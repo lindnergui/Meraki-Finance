@@ -2,6 +2,7 @@ package com.meraki.financas.ui.dashboard
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +22,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
@@ -32,6 +35,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -39,6 +44,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +58,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
+import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.InstallmentAmountMode
+import com.meraki.financas.domain.util.InstallmentCalculator
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.CurrencyInputField
 import com.meraki.financas.ui.components.MerakiPillButton
@@ -85,7 +94,9 @@ fun AddTransactionSheet(
         categoryId: Long,
         subcategoryId: Long?,
         timestamp: Long,
-        notes: String?
+        notes: String?,
+        installmentCount: Int,
+        installmentMode: InstallmentAmountMode
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -103,6 +114,9 @@ fun AddTransactionSheet(
     var notes by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var isInstallment by remember { mutableStateOf(false) }
+    var installmentCount by remember { mutableIntStateOf(2) }
+    var installmentMode by remember { mutableStateOf(InstallmentAmountMode.TOTAL_AMOUNT) }
 
     var selectedCategoryId by remember(categoriesWithSubcategories) {
         mutableStateOf(categoriesWithSubcategories.firstOrNull()?.category?.id)
@@ -288,6 +302,147 @@ fun AddTransactionSheet(
                 )
             }
 
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MerakiSurfaceElevated,
+                border = BorderStroke(1.dp, MerakiBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Compra parcelada (Nx)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MerakiTextPrimary
+                            )
+                            Text(
+                                text = "Lança e projeta automaticamente as próximas parcelas",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MerakiTextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = isInstallment,
+                            onCheckedChange = { isInstallment = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MerakiOnAcidLime,
+                                checkedTrackColor = MerakiAcidLime,
+                                uncheckedThumbColor = MerakiTextSecondary,
+                                uncheckedTrackColor = MerakiSurface,
+                                uncheckedBorderColor = MerakiBorder
+                            )
+                        )
+                    }
+
+                    if (isInstallment) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf(2, 3, 4, 6, 10, 12)) { presetCount ->
+                                SelectablePillChip(
+                                    label = "${presetCount}x",
+                                    isSelected = installmentCount == presetCount,
+                                    onClick = {
+                                        clearKeyboard()
+                                        installmentCount = presetCount
+                                    }
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Ajuste fino (2x–${InstallmentCalculator.MAX_INSTALLMENTS}x)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MerakiTextSecondary
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    onClick = { if (installmentCount > 2) installmentCount-- },
+                                    shape = CircleShape,
+                                    color = MerakiSurface,
+                                    border = BorderStroke(1.dp, MerakiBorder),
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Remove, contentDescription = "Diminuir parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Text(
+                                    text = "${installmentCount}x",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MerakiAcidLime
+                                )
+                                Surface(
+                                    onClick = {
+                                        if (installmentCount < InstallmentCalculator.MAX_INSTALLMENTS) {
+                                            installmentCount++
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = MerakiSurface,
+                                    border = BorderStroke(1.dp, MerakiBorder),
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "Aumentar parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            InstallmentAmountMode.entries.forEach { mode ->
+                                SelectablePillChip(
+                                    label = mode.labelPtBr,
+                                    isSelected = installmentMode == mode,
+                                    onClick = {
+                                        clearKeyboard()
+                                        installmentMode = mode
+                                    }
+                                )
+                            }
+                        }
+
+                        if (amountCents > 0L) {
+                            val plan = remember(amountCents, installmentCount, installmentMode, selectedDate) {
+                                InstallmentCalculator.generatePlan(
+                                    baseAmountCents = amountCents,
+                                    totalInstallments = installmentCount,
+                                    mode = installmentMode,
+                                    firstTimestampMillis = selectedDate
+                                        .atStartOfDay(ZoneId.systemDefault())
+                                        .toInstant()
+                                        .toEpochMilli()
+                                )
+                            }
+                            val firstSlice = plan.first().amountCents
+                            val totalPlanned = plan.sumOf { it.amountCents }
+                            Text(
+                                text = "${installmentCount}x de ${CurrencyFormatter.formatCents(firstSlice)} · Total ${CurrencyFormatter.formatCents(totalPlanned)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MerakiAcidLime
+                            )
+                        }
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
@@ -342,7 +497,9 @@ fun AddTransactionSheet(
                         categoryId,
                         selectedSubcategoryId,
                         timestamp,
-                        notes.takeIf { it.isNotBlank() }
+                        notes.takeIf { it.isNotBlank() },
+                        if (isInstallment) installmentCount else 1,
+                        installmentMode
                     )
                 },
                 modifier = Modifier.fillMaxWidth()

@@ -2,6 +2,7 @@ package com.meraki.financas.ui.pending
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +52,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.InstallmentAmountMode
+import com.meraki.financas.domain.util.InstallmentCalculator
 import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiPillButton
@@ -71,7 +77,9 @@ fun CategorizePendingSheet(
         subcategoryId: Long?,
         saveAsRule: Boolean,
         keyword: String,
-        applyToExistingPending: Boolean
+        applyToExistingPending: Boolean,
+        installmentCount: Int,
+        installmentMode: InstallmentAmountMode
     ) -> Unit,
     onSplitClick: () -> Unit = {},
     onDismiss: () -> Unit
@@ -111,6 +119,21 @@ fun CategorizePendingSheet(
     var saveAsRule by remember(item.transaction.id) { mutableStateOf(true) }
     var keyword by remember(item.transaction.id) { mutableStateOf(item.suggestedKeyword) }
     var applyToExistingPending by remember(item.transaction.id) { mutableStateOf(true) }
+    var isInstallment by remember(item.transaction.id) {
+        mutableStateOf((item.detectedInstallments ?: 1) > 1)
+    }
+    var installmentCount by remember(item.transaction.id) {
+        mutableIntStateOf((item.detectedInstallments ?: 2).coerceIn(2, InstallmentCalculator.MAX_INSTALLMENTS))
+    }
+    var installmentMode by remember(item.transaction.id) {
+        mutableStateOf(
+            if (item.amountIsPerInstallment) {
+                InstallmentAmountMode.PER_INSTALLMENT
+            } else {
+                InstallmentAmountMode.TOTAL_AMOUNT
+            }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -301,6 +324,130 @@ fun CategorizePendingSheet(
                 }
             }
 
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MerakiSurfaceElevated,
+                border = BorderStroke(1.dp, MerakiBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Compra parcelada (Nx)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MerakiTextPrimary
+                            )
+                            Text(
+                                text = if (item.detectedInstallments != null) {
+                                    "Detectado parcelamento em ${item.detectedInstallments}x na notificação"
+                                } else {
+                                    "Projeta automaticamente as próximas parcelas nos ciclos futuros"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MerakiTextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = isInstallment,
+                            onCheckedChange = { isInstallment = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MerakiOnAcidLime,
+                                checkedTrackColor = MerakiAcidLime,
+                                uncheckedThumbColor = MerakiTextSecondary,
+                                uncheckedTrackColor = MerakiSurface,
+                                uncheckedBorderColor = MerakiBorder
+                            )
+                        )
+                    }
+
+                    if (isInstallment) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Parcelas",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MerakiTextSecondary
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    onClick = { if (installmentCount > 2) installmentCount-- },
+                                    shape = CircleShape,
+                                    color = MerakiSurface,
+                                    border = BorderStroke(1.dp, MerakiBorder),
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Remove, contentDescription = "Menos parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Text(
+                                    text = "${installmentCount}x",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MerakiAcidLime
+                                )
+                                Surface(
+                                    onClick = {
+                                        if (installmentCount < InstallmentCalculator.MAX_INSTALLMENTS) {
+                                            installmentCount++
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = MerakiSurface,
+                                    border = BorderStroke(1.dp, MerakiBorder),
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "Mais parcelas", tint = MerakiTextPrimary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            InstallmentAmountMode.entries.forEach { mode ->
+                                PendingChoiceChip(
+                                    label = mode.labelPtBr,
+                                    isSelected = installmentMode == mode,
+                                    onClick = { installmentMode = mode }
+                                )
+                            }
+                        }
+
+                        val previewPlan = remember(item.transaction.amountCents, installmentCount, installmentMode, item.transaction.timestamp) {
+                            InstallmentCalculator.generatePlan(
+                                baseAmountCents = item.transaction.amountCents.coerceAtLeast(1L),
+                                totalInstallments = installmentCount,
+                                mode = installmentMode,
+                                firstTimestampMillis = item.transaction.timestamp
+                            )
+                        }
+                        val firstSlice = previewPlan.first().amountCents
+                        val totalPlanned = previewPlan.sumOf { it.amountCents }
+                        Text(
+                            text = "${installmentCount}x de ${CurrencyFormatter.formatOrMask(firstSlice, hideValues)} · Total: ${CurrencyFormatter.formatOrMask(totalPlanned, hideValues)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MerakiAcidLime
+                        )
+                    }
+                }
+            }
+
             val canConfirm = selectedCategoryGroup != null &&
                 (!saveAsRule || keyword.isNotBlank())
 
@@ -315,7 +462,9 @@ fun CategorizePendingSheet(
                         selectedSubcategoryId,
                         saveAsRule,
                         keyword,
-                        applyToExistingPending
+                        applyToExistingPending,
+                        if (isInstallment) installmentCount else 1,
+                        installmentMode
                     )
                 },
                 modifier = Modifier.fillMaxWidth()

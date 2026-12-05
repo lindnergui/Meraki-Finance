@@ -31,8 +31,13 @@ data class BudgetSettings(
     val hideValues: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val lockTimeoutSeconds: Int = 0,
-    val blockScreenshots: Boolean = false
-)
+    val blockScreenshots: Boolean = false,
+    val customMonitoredPackages: Set<String> = emptySet(),
+    val diagnosticsCaptureEnabled: Boolean = false
+) {
+    val effectiveMonitoredPackages: Set<String>
+        get() = monitoredPackages + customMonitoredPackages
+}
 
 class BudgetPreferences(
     private val dataStore: DataStore<Preferences>
@@ -49,6 +54,8 @@ class BudgetPreferences(
         val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
         val LOCK_TIMEOUT_SECONDS = intPreferencesKey("lock_timeout_seconds")
         val BLOCK_SCREENSHOTS = booleanPreferencesKey("block_screenshots")
+        val CUSTOM_MONITORED_PACKAGES = stringSetPreferencesKey("custom_monitored_packages")
+        val DIAGNOSTICS_CAPTURE_ENABLED = booleanPreferencesKey("diagnostics_capture_enabled")
     }
 
     private val safePreferences: Flow<Preferences> = dataStore.data.catch { exception ->
@@ -82,7 +89,9 @@ class BudgetPreferences(
             hideValues = prefs[Keys.HIDE_VALUES] ?: false,
             biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
             lockTimeoutSeconds = safeTimeout,
-            blockScreenshots = prefs[Keys.BLOCK_SCREENSHOTS] ?: false
+            blockScreenshots = prefs[Keys.BLOCK_SCREENSHOTS] ?: false,
+            customMonitoredPackages = prefs[Keys.CUSTOM_MONITORED_PACKAGES] ?: emptySet(),
+            diagnosticsCaptureEnabled = prefs[Keys.DIAGNOSTICS_CAPTURE_ENABLED] ?: false
         )
     }
 
@@ -136,6 +145,50 @@ class BudgetPreferences(
             } else {
                 current - normalizedPkg
             }
+        }
+    }
+
+    suspend fun toggleBankPackages(packages: Set<String>, enabled: Boolean) {
+        val normalized = packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (normalized.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.MONITORED_PACKAGES] ?: DEFAULT_MONITORED_PACKAGES
+            prefs[Keys.MONITORED_PACKAGES] = if (enabled) {
+                current + normalized
+            } else {
+                current - normalized
+            }
+        }
+    }
+
+    suspend fun setCustomMonitoredPackages(packages: Set<String>) {
+        val sanitized = packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        dataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_MONITORED_PACKAGES] = sanitized
+        }
+    }
+
+    suspend fun addCustomMonitoredPackage(packageName: String) {
+        val normalizedPkg = packageName.trim()
+        if (normalizedPkg.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_MONITORED_PACKAGES] ?: emptySet()
+            prefs[Keys.CUSTOM_MONITORED_PACKAGES] = current + normalizedPkg
+        }
+    }
+
+    suspend fun removeCustomMonitoredPackage(packageName: String) {
+        val normalizedPkg = packageName.trim()
+        if (normalizedPkg.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_MONITORED_PACKAGES] ?: emptySet()
+            prefs[Keys.CUSTOM_MONITORED_PACKAGES] = current - normalizedPkg
+        }
+    }
+
+    suspend fun setDiagnosticsCaptureEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DIAGNOSTICS_CAPTURE_ENABLED] = enabled
         }
     }
 

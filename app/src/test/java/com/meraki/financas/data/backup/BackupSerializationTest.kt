@@ -32,7 +32,9 @@ class BackupSerializationTest {
             hideValues = true,
             biometricLockEnabled = true,
             lockTimeoutSeconds = 60,
-            blockScreenshots = true
+            blockScreenshots = true,
+            customMonitoredPackages = listOf("br.com.meubanco.app"),
+            diagnosticsCaptureEnabled = true
         ),
         incomeSources = listOf(
             BackupIncomeSourceDto(
@@ -71,7 +73,25 @@ class BackupSerializationTest {
                 timestamp = 1_797_000_000_000L,
                 dedupHash = "4290_padaria sao joao",
                 notes = "Café da manhã",
-                splitGroupId = "split-abc-01"
+                splitGroupId = "split-abc-01",
+                installmentGroupId = "inst-01",
+                installmentNumber = 1,
+                installmentTotal = 6,
+                recurringExpenseId = null,
+                recurringCycleKey = null
+            )
+        ),
+        recurringExpenses = listOf(
+            BackupRecurringExpenseDto(
+                id = 5L,
+                name = "Internet Fibra",
+                amountCents = 129_90L,
+                categoryId = 1L,
+                subcategoryId = 1L,
+                dayOfMonth = 10,
+                notes = "Plano 600MB",
+                isActive = true,
+                createdAt = 1_796_000_000_000L
             )
         )
     )
@@ -167,8 +187,44 @@ class BackupSerializationTest {
         val snapshot = result.getOrThrow()
         assertEquals(null, snapshot.categories.first().colorHex)
         assertEquals(null, snapshot.transactions.first().splitGroupId)
+        assertEquals(null, snapshot.transactions.first().installmentGroupId)
+        assertEquals(emptyList<BackupRecurringExpenseDto>(), snapshot.recurringExpenses)
+        assertEquals(emptyList<String>(), snapshot.preferences.customMonitoredPackages)
+        assertEquals(false, snapshot.preferences.diagnosticsCaptureEnabled)
         assertEquals(true, snapshot.preferences.hideValues)
         assertEquals(60, snapshot.preferences.lockTimeoutSeconds)
+    }
+
+    @Test
+    fun `decodifica backup v0_3_0 com schemaVersion 2 mantendo compatibilidade na v0_4_0`() {
+        val v030Json = """
+            {
+              "schemaVersion": 2,
+              "exportedAt": 1797000000000,
+              "preferences": {
+                "onboardingCompleted": true,
+                "billingCycleStartDay": 5,
+                "alertsEnabled": true,
+                "warningThresholdPercent": 80,
+                "monitoredPackages": ["com.nu.production"]
+              },
+              "incomeSources": [],
+              "categories": [
+                {"id": 1, "name": "Custos Fixos", "percentage": 50, "type": "EXPENSE", "iconKey": "home", "displayOrder": 0, "colorHex": "#4DD0E1"},
+                {"id": 2, "name": "Liberdade Financeira", "percentage": 50, "type": "GOAL", "iconKey": "trending_up", "displayOrder": 1}
+              ],
+              "subcategories": [],
+              "keywordRules": [],
+              "transactions": []
+            }
+        """.trimIndent()
+
+        val result = BackupManager.decodeAndValidateSnapshot(v030Json)
+        assertTrue(result.isSuccess)
+        val decoded = result.getOrThrow()
+        assertEquals(2, decoded.schemaVersion)
+        assertEquals(emptyList<BackupRecurringExpenseDto>(), decoded.recurringExpenses)
+        assertEquals(emptyList<String>(), decoded.preferences.customMonitoredPackages)
     }
 
     @Test

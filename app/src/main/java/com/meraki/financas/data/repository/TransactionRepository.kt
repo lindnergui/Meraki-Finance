@@ -43,6 +43,25 @@ class TransactionRepository(
     suspend fun getBySplitGroupId(splitGroupId: String): List<TransactionEntity> =
         transactionDao.getBySplitGroupId(splitGroupId)
 
+    suspend fun getByInstallmentGroupId(installmentGroupId: String): List<TransactionEntity> =
+        transactionDao.getByInstallmentGroupId(installmentGroupId)
+
+    fun observeConfirmedInstallmentsInRange(
+        startMillis: Long,
+        endMillis: Long
+    ): Flow<List<TransactionEntity>> = transactionDao.observeConfirmedInstallmentsInRange(
+        startMillis = startMillis,
+        endMillis = endMillis
+    )
+
+    suspend fun findByRecurringAndCycle(
+        recurringExpenseId: Long,
+        recurringCycleKey: String
+    ): TransactionEntity? = transactionDao.findByRecurringAndCycle(
+        recurringExpenseId = recurringExpenseId,
+        recurringCycleKey = recurringCycleKey
+    )
+
     suspend fun countByCategoryId(categoryId: Long): Int =
         transactionDao.countByCategoryId(categoryId)
 
@@ -137,6 +156,16 @@ class TransactionRepository(
 
     suspend fun deleteById(id: Long) {
         transactionDao.deleteById(id)
+    }
+
+    suspend fun deleteFutureInstallments(
+        installmentGroupId: String,
+        fromInstallmentNumber: Int
+    ) {
+        transactionDao.deleteFutureInstallments(
+            installmentGroupId = installmentGroupId,
+            fromInstallmentNumber = fromInstallmentNumber
+        )
     }
 
     companion object {

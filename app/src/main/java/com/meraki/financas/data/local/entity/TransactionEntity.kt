@@ -28,7 +28,9 @@ import com.meraki.financas.domain.model.TransactionStatus
         Index(value = ["subcategoryId"]),
         Index(value = ["dedupHash"]),
         Index(value = ["status", "timestamp"]),
-        Index(value = ["splitGroupId"])
+        Index(value = ["splitGroupId"]),
+        Index(value = ["installmentGroupId"]),
+        Index(value = ["recurringExpenseId", "recurringCycleKey"])
     ]
 )
 data class TransactionEntity(
@@ -45,5 +47,10 @@ data class TransactionEntity(
     val timestamp: Long,
     val dedupHash: String? = null,
     val notes: String? = null,
-    val splitGroupId: String? = null
+    val splitGroupId: String? = null,
+    val installmentGroupId: String? = null,
+    val installmentNumber: Int? = null,
+    val installmentTotal: Int? = null,
+    val recurringExpenseId: Long? = null,
+    val recurringCycleKey: String? = null
 )
