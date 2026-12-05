@@ -1,6 +1,7 @@
 package com.meraki.financas.di
 
 import androidx.room.Room
+import androidx.room.withTransaction
 import com.meraki.financas.data.backup.BackupManager
 import com.meraki.financas.data.local.AppDatabase
 import com.meraki.financas.data.local.DatabaseSeeder
@@ -16,6 +17,9 @@ import com.meraki.financas.domain.usecase.MatchKeywordRuleUseCase
 import com.meraki.financas.domain.usecase.ObserveAnalyticsUseCase
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
 import com.meraki.financas.domain.usecase.ProcessIncomingNotificationUseCase
+import com.meraki.financas.domain.usecase.SearchTransactionsUseCase
+import com.meraki.financas.domain.usecase.SplitTransactionUseCase
+import com.meraki.financas.domain.usecase.UpdateTransactionUseCase
 import com.meraki.financas.service.MerakiNotificationHelper
 import com.meraki.financas.ui.analytics.AnalyticsViewModel
 import com.meraki.financas.ui.dashboard.DashboardViewModel
@@ -23,7 +27,9 @@ import com.meraki.financas.ui.navigation.RootViewModel
 import com.meraki.financas.ui.onboarding.OnboardingViewModel
 import com.meraki.financas.ui.pending.PendingViewModel
 import com.meraki.financas.ui.security.AppLockManager
+import com.meraki.financas.ui.settings.ManageCategoriesViewModel
 import com.meraki.financas.ui.settings.SettingsViewModel
+import com.meraki.financas.ui.transactions.TransactionsViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -32,13 +38,15 @@ import org.koin.dsl.module
  * Módulo principal do Koin para injeção de dependências do Meraki Finanças.
  */
 val appModule = module {
-    // Banco de Dados (Room + KSP)
+    // Banco de Dados (Room + KSP + Migrações Explícitas)
     single {
         Room.databaseBuilder(
             androidContext(),
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
-        ).build()
+        )
+            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .build()
     }
 
     // DAOs
@@ -56,7 +64,7 @@ val appModule = module {
     single { BudgetPreferences(get()) }
 
     // Repositórios
-    single { BudgetRepository(get(), get(), get()) }
+    single { BudgetRepository(get(), get(), get(), get(), get()) }
     single { TransactionRepository(get()) }
     single { KeywordRuleRepository(get(), get()) }
 
@@ -72,6 +80,16 @@ val appModule = module {
     factory { CategorizeTransactionUseCase(get(), get(), get()) }
     factory { EvaluateBudgetAlertUseCase(get(), get(), get()) }
     factory { ProcessIncomingNotificationUseCase(get(), get(), get(), get(), get(), get()) }
+    factory { UpdateTransactionUseCase(get(), get()) }
+    factory {
+        val database = get<AppDatabase>()
+        SplitTransactionUseCase(
+            transactionRepository = get(),
+            evaluateBudgetAlertUseCase = get(),
+            runInTransaction = { block -> database.withTransaction { block() } }
+        )
+    }
+    factory { SearchTransactionsUseCase(get(), get()) }
 
     // Segurança em Memória
     single { AppLockManager() }
@@ -79,8 +97,43 @@ val appModule = module {
     // ViewModels
     viewModel { RootViewModel(get(), get()) }
     viewModel { OnboardingViewModel(get(), get()) }
-    viewModel { DashboardViewModel(get(), get(), get(), get(), get()) }
-    viewModel { PendingViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel {
+        DashboardViewModel(
+            observeMonthlyBudgetUseCase = get(),
+            budgetRepository = get(),
+            transactionRepository = get(),
+            keywordRuleRepository = get(),
+            notificationParser = get(),
+            evaluateBudgetAlertUseCase = get(),
+            updateTransactionUseCase = get(),
+            splitTransactionUseCase = get(),
+            notificationHelper = get()
+        )
+    }
+    viewModel {
+        PendingViewModel(
+            transactionRepository = get(),
+            budgetRepository = get(),
+            notificationParser = get(),
+            categorizeTransactionUseCase = get(),
+            evaluateBudgetAlertUseCase = get(),
+            splitTransactionUseCase = get(),
+            notificationHelper = get()
+        )
+    }
     viewModel { AnalyticsViewModel(get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
+    viewModel { ManageCategoriesViewModel(get()) }
+    viewModel {
+        TransactionsViewModel(
+            searchTransactionsUseCase = get(),
+            updateTransactionUseCase = get(),
+            splitTransactionUseCase = get(),
+            transactionRepository = get(),
+            budgetRepository = get(),
+            keywordRuleRepository = get(),
+            notificationParser = get(),
+            notificationHelper = get()
+        )
+    }
 }

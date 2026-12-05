@@ -34,7 +34,8 @@ data class BackupCategoryDto(
     val percentage: Int,
     val type: String,
     val iconKey: String,
-    val displayOrder: Int
+    val displayOrder: Int,
+    val colorHex: String? = null
 )
 
 @Serializable
@@ -68,7 +69,8 @@ data class BackupTransactionDto(
     val origin: String,
     val timestamp: Long,
     val dedupHash: String? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val splitGroupId: String? = null
 )
 
 @Serializable
@@ -84,6 +86,7 @@ data class MerakiBackupSnapshot(
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
+        val SUPPORTED_SCHEMA_VERSIONS = 1..2
     }
 }
 

@@ -9,6 +9,8 @@ import com.meraki.financas.domain.model.BudgetAlertLevel
 import com.meraki.financas.domain.parser.NotificationParser
 import com.meraki.financas.domain.usecase.CategorizeTransactionUseCase
 import com.meraki.financas.domain.usecase.EvaluateBudgetAlertUseCase
+import com.meraki.financas.domain.usecase.SplitPartInput
+import com.meraki.financas.domain.usecase.SplitTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.service.MerakiNotificationHelper
 import kotlinx.coroutines.channels.Channel
@@ -22,17 +24,23 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
+private data class PendingSheetSelection(
+    val categorizeTransactionId: Long? = null,
+    val splitTransactionId: Long? = null
+)
+
 class PendingViewModel(
     private val transactionRepository: TransactionRepository,
     budgetRepository: BudgetRepository,
     private val notificationParser: NotificationParser,
     private val categorizeTransactionUseCase: CategorizeTransactionUseCase,
     private val evaluateBudgetAlertUseCase: EvaluateBudgetAlertUseCase,
+    private val splitTransactionUseCase: SplitTransactionUseCase,
     private val notificationHelper: MerakiNotificationHelper,
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
 ) : ViewModel() {
 
-    private val selectedTransactionId = MutableStateFlow<Long?>(null)
+    private val sheetSelection = MutableStateFlow(PendingSheetSelection())
     private val isNotificationGranted = MutableStateFlow(false)
 
     private val _events = Channel<PendingEvent>(Channel.BUFFERED)
@@ -42,9 +50,9 @@ class PendingViewModel(
         transactionRepository.observePending(),
         budgetRepository.observeCategoriesWithSubcategories(),
         budgetRepository.settingsFlow,
-        selectedTransactionId,
+        sheetSelection,
         isNotificationGranted
-    ) { pendingList, categoriesWithSubs, settings, selectedId, granted ->
+    ) { pendingList, categoriesWithSubs, settings, selection, granted ->
         val items = pendingList.map { tx ->
             PendingTransactionItem(
                 transaction = tx,
@@ -52,13 +60,19 @@ class PendingViewModel(
                 suggestedKeyword = notificationParser.suggestKeyword(tx.merchantName)
             )
         }
-        val selectedItem = selectedId?.let { id -> items.firstOrNull { it.transaction.id == id } }
+        val selectedItem = selection.categorizeTransactionId?.let { id ->
+            items.firstOrNull { it.transaction.id == id }
+        }
+        val splitItem = selection.splitTransactionId?.let { id ->
+            items.firstOrNull { it.transaction.id == id }
+        }
 
         PendingUiState(
             isLoading = false,
             items = items,
             categoriesWithSubcategories = categoriesWithSubs,
             selectedForCategorization = selectedItem,
+            selectedForSplit = splitItem,
             isNotificationAccessGranted = granted,
             hideValues = settings.hideValues
         )
@@ -73,11 +87,19 @@ class PendingViewModel(
     }
 
     fun openCategorizeSheet(transactionId: Long) {
-        selectedTransactionId.value = transactionId
+        sheetSelection.value = PendingSheetSelection(categorizeTransactionId = transactionId)
     }
 
     fun closeCategorizeSheet() {
-        selectedTransactionId.value = null
+        sheetSelection.value = PendingSheetSelection()
+    }
+
+    fun openSplitForPending(transactionId: Long) {
+        sheetSelection.value = PendingSheetSelection(splitTransactionId = transactionId)
+    }
+
+    fun closeSplitSheet() {
+        sheetSelection.value = PendingSheetSelection()
     }
 
     fun categorizePending(
@@ -98,7 +120,7 @@ class PendingViewModel(
                     keyword = keyword,
                     applyToExistingPending = applyToExistingPending
                 )
-                selectedTransactionId.value = null
+                sheetSelection.value = PendingSheetSelection()
 
                 val txDate = Instant.ofEpochMilli(item.transaction.timestamp)
                     .atZone(zoneIdProvider())
@@ -141,11 +163,57 @@ class PendingViewModel(
         }
     }
 
+    fun splitPendingTransaction(
+        item: PendingTransactionItem,
+        parts: List<SplitPartInput>
+    ) {
+        viewModelScope.launch {
+            splitTransactionUseCase(
+                existingTransactionId = item.transaction.id,
+                totalAmountCents = item.transaction.amountCents,
+                merchantName = item.transaction.merchantName,
+                timestamp = item.transaction.timestamp,
+                parts = parts,
+                notes = item.transaction.notes
+            ).onSuccess { result ->
+                sheetSelection.value = PendingSheetSelection()
+                result.alertEvents.forEach { notificationHelper.notifyBudgetAlert(it) }
+                val firstAlert = result.alertEvents.firstOrNull {
+                    it.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                } ?: result.alertEvents.firstOrNull {
+                    it.alertLevel == BudgetAlertLevel.WARNING_80
+                }
+                val alertPart = when (firstAlert?.alertLevel) {
+                    BudgetAlertLevel.EXCEEDED_100 -> " · ${firstAlert.categoryName} atingiu o teto!"
+                    BudgetAlertLevel.WARNING_80 -> " · ${firstAlert.categoryName} >= 80%."
+                    else -> ""
+                }
+                _events.send(
+                    PendingEvent.ShowSnackbar(
+                        message = "Gasto dividido em ${result.partsCount} partes$alertPart",
+                        isWarning = firstAlert?.alertLevel == BudgetAlertLevel.WARNING_80,
+                        isCritical = firstAlert?.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                    )
+                )
+            }.onFailure { error ->
+                _events.send(
+                    PendingEvent.ShowSnackbar(
+                        message = error.message ?: "Não foi possível dividir o gasto pendente.",
+                        isCritical = true
+                    )
+                )
+            }
+        }
+    }
+
     fun dismissPending(transactionId: Long) {
         viewModelScope.launch {
             transactionRepository.dismissTransaction(transactionId)
-            if (selectedTransactionId.value == transactionId) {
-                selectedTransactionId.value = null
+            val current = sheetSelection.value
+            if (current.categorizeTransactionId == transactionId ||
+                current.splitTransactionId == transactionId
+            ) {
+                sheetSelection.value = PendingSheetSelection()
             }
             _events.send(
                 PendingEvent.ShowSnackbar(

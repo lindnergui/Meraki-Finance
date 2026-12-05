@@ -3,11 +3,17 @@ package com.meraki.financas.ui.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.data.repository.KeywordRuleRepository
 import com.meraki.financas.data.repository.TransactionRepository
 import com.meraki.financas.domain.model.BudgetAlertLevel
+import com.meraki.financas.domain.parser.NotificationParser
 import com.meraki.financas.domain.usecase.EvaluateBudgetAlertUseCase
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
+import com.meraki.financas.domain.usecase.SplitPartInput
+import com.meraki.financas.domain.usecase.SplitTransactionUseCase
+import com.meraki.financas.domain.usecase.UpdateTransactionUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.domain.util.TextNormalizer
 import com.meraki.financas.service.MerakiNotificationHelper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -27,6 +33,7 @@ import java.time.ZoneId
 private data class DashboardSheetState(
     val selectedCategoryId: Long? = null,
     val selectedTransactionId: Long? = null,
+    val splittingTransactionId: Long? = null,
     val isAddSheetVisible: Boolean = false,
     val isEditProfileSheetVisible: Boolean = false
 )
@@ -36,7 +43,11 @@ class DashboardViewModel(
     private val observeMonthlyBudgetUseCase: ObserveMonthlyBudgetUseCase,
     private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
+    private val keywordRuleRepository: KeywordRuleRepository,
+    private val notificationParser: NotificationParser,
     private val evaluateBudgetAlertUseCase: EvaluateBudgetAlertUseCase,
+    private val updateTransactionUseCase: UpdateTransactionUseCase,
+    private val splitTransactionUseCase: SplitTransactionUseCase,
     private val notificationHelper: MerakiNotificationHelper,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() }
@@ -52,6 +63,13 @@ class DashboardViewModel(
         .flatMapLatest { offset ->
             val referenceDate = dateProvider().plusMonths(offset.toLong())
             observeMonthlyBudgetUseCase(referenceDate).flatMapLatest { overview ->
+                val rulesAndSheets = combine(
+                    keywordRuleRepository.observeAllRules(),
+                    sheetState
+                ) { rules, sheets ->
+                    rules.map { it.keyword }.toSet() to sheets
+                }
+
                 combine(
                     budgetRepository.observeCategoriesWithSubcategories(),
                     transactionRepository.observeConfirmedInPeriod(
@@ -59,8 +77,8 @@ class DashboardViewModel(
                         endMillis = overview.period.endMillis
                     ),
                     budgetRepository.settingsFlow,
-                    sheetState
-                ) { categoriesWithSubs, confirmedTransactions, settings, sheets ->
+                    rulesAndSheets
+                ) { categoriesWithSubs, confirmedTransactions, settings, (keywords, sheets) ->
                     val categoryMap = categoriesWithSubs.associateBy { it.category.id }
                     val subcategoryMap = categoriesWithSubs
                         .flatMap { it.subcategories }
@@ -72,7 +90,8 @@ class DashboardViewModel(
                         DashboardTransactionItem(
                             transaction = tx,
                             categoryName = cat?.name ?: "Sem categoria",
-                            categoryIconKey = cat?.iconKey ?: "",
+                            categoryIconKey = cat?.iconKey ?: "category",
+                            categoryColorHex = cat?.colorHex,
                             subcategoryName = sub?.name
                         )
                     }
@@ -89,6 +108,10 @@ class DashboardViewModel(
                         transactionItems.firstOrNull { it.transaction.id == txId }
                     }
 
+                    val transactionForSplit = sheets.splittingTransactionId?.let { txId ->
+                        transactionItems.firstOrNull { it.transaction.id == txId }
+                    }
+
                     DashboardUiState(
                         isLoading = false,
                         monthOffset = offset,
@@ -97,8 +120,10 @@ class DashboardViewModel(
                         recentTransactions = transactionItems.take(MAX_RECENT_TRANSACTIONS),
                         selectedCategoryDetail = categoryDetail,
                         selectedTransactionForDetail = transactionDetail,
+                        selectedTransactionForSplit = transactionForSplit,
                         isAddTransactionSheetVisible = sheets.isAddSheetVisible,
                         isEditProfileSheetVisible = sheets.isEditProfileSheetVisible,
+                        keywordNormalizedSet = keywords,
                         userName = settings.userName,
                         userAvatarBadge = settings.userAvatarBadge,
                         hideValues = settings.hideValues
@@ -114,12 +139,24 @@ class DashboardViewModel(
 
     fun previousMonth() {
         monthOffset.update { it - 1 }
-        sheetState.update { it.copy(selectedCategoryId = null, selectedTransactionId = null) }
+        sheetState.update {
+            it.copy(
+                selectedCategoryId = null,
+                selectedTransactionId = null,
+                splittingTransactionId = null
+            )
+        }
     }
 
     fun nextMonth() {
         monthOffset.update { (it + 1).coerceAtMost(0) }
-        sheetState.update { it.copy(selectedCategoryId = null, selectedTransactionId = null) }
+        sheetState.update {
+            it.copy(
+                selectedCategoryId = null,
+                selectedTransactionId = null,
+                splittingTransactionId = null
+            )
+        }
     }
 
     fun toggleHideValues() {
@@ -137,11 +174,24 @@ class DashboardViewModel(
     }
 
     fun openTransactionDetail(transactionId: Long) {
-        sheetState.update { it.copy(selectedTransactionId = transactionId) }
+        sheetState.update {
+            it.copy(selectedTransactionId = transactionId, splittingTransactionId = null)
+        }
     }
 
     fun closeTransactionDetail() {
         sheetState.update { it.copy(selectedTransactionId = null) }
+    }
+
+    fun openSplitFromEditing() {
+        val txId = sheetState.value.selectedTransactionId ?: return
+        sheetState.update {
+            it.copy(selectedTransactionId = null, splittingTransactionId = txId)
+        }
+    }
+
+    fun closeSplitSheet() {
+        sheetState.update { it.copy(splittingTransactionId = null) }
     }
 
     fun openAddTransactionSheet() {
@@ -158,6 +208,14 @@ class DashboardViewModel(
 
     fun closeEditProfileSheet() {
         sheetState.update { it.copy(isEditProfileSheetVisible = false) }
+    }
+
+    fun suggestKeyword(merchantName: String): String =
+        notificationParser.suggestKeyword(merchantName)
+
+    fun isExactKeywordSaved(keyword: String): Boolean {
+        val normalized = TextNormalizer.normalize(keyword)
+        return normalized.isNotEmpty() && normalized in uiState.value.keywordNormalizedSet
     }
 
     fun saveProfile(userName: String, avatarBadge: String) {
@@ -237,15 +295,132 @@ class DashboardViewModel(
         }
     }
 
+    fun updateTransaction(
+        transactionId: Long,
+        amountCents: Long,
+        merchantName: String,
+        categoryId: Long,
+        subcategoryId: Long?,
+        timestamp: Long,
+        notes: String?
+    ) {
+        viewModelScope.launch {
+            updateTransactionUseCase(
+                transactionId = transactionId,
+                amountCents = amountCents,
+                merchantName = merchantName,
+                categoryId = categoryId,
+                subcategoryId = subcategoryId,
+                timestamp = timestamp,
+                notes = notes
+            ).onSuccess { alertEvent ->
+                sheetState.update { it.copy(selectedTransactionId = null) }
+                if (alertEvent != null) {
+                    notificationHelper.notifyBudgetAlert(alertEvent)
+                    val percent = CurrencyFormatter.formatPercentage(alertEvent.usagePercent)
+                    val message = when (alertEvent.alertLevel) {
+                        BudgetAlertLevel.EXCEEDED_100 ->
+                            "Atualizado · Teto atingido em ${alertEvent.categoryName} ($percent)!"
+                        BudgetAlertLevel.WARNING_80 ->
+                            "Atualizado · ${alertEvent.categoryName} em $percent."
+                        else -> "Lançamento atualizado."
+                    }
+                    _events.send(
+                        DashboardEvent.ShowSnackbar(
+                            message = message,
+                            isWarning = alertEvent.alertLevel == BudgetAlertLevel.WARNING_80,
+                            isCritical = alertEvent.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                        )
+                    )
+                } else {
+                    _events.send(DashboardEvent.ShowSnackbar("Lançamento atualizado."))
+                }
+            }.onFailure { error ->
+                _events.send(
+                    DashboardEvent.ShowSnackbar(
+                        message = error.message ?: "Erro ao atualizar lançamento.",
+                        isCritical = true
+                    )
+                )
+            }
+        }
+    }
+
+    fun confirmSplit(parts: List<SplitPartInput>) {
+        val item = uiState.value.selectedTransactionForSplit ?: return
+        viewModelScope.launch {
+            splitTransactionUseCase(
+                existingTransactionId = item.transaction.id,
+                totalAmountCents = item.transaction.amountCents,
+                merchantName = item.transaction.merchantName,
+                timestamp = item.transaction.timestamp,
+                parts = parts,
+                notes = item.transaction.notes
+            ).onSuccess { result ->
+                sheetState.update { it.copy(splittingTransactionId = null) }
+                result.alertEvents.forEach { notificationHelper.notifyBudgetAlert(it) }
+                val firstAlert = result.alertEvents.firstOrNull {
+                    it.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                } ?: result.alertEvents.firstOrNull {
+                    it.alertLevel == BudgetAlertLevel.WARNING_80
+                }
+                val alertPart = when (firstAlert?.alertLevel) {
+                    BudgetAlertLevel.EXCEEDED_100 -> " · Teto atingido em ${firstAlert.categoryName}!"
+                    BudgetAlertLevel.WARNING_80 -> " · ${firstAlert.categoryName} >= 80%."
+                    else -> ""
+                }
+                _events.send(
+                    DashboardEvent.ShowSnackbar(
+                        message = "Gasto dividido em ${result.partsCount} partes$alertPart",
+                        isWarning = firstAlert?.alertLevel == BudgetAlertLevel.WARNING_80,
+                        isCritical = firstAlert?.alertLevel == BudgetAlertLevel.EXCEEDED_100
+                    )
+                )
+            }.onFailure { error ->
+                _events.send(
+                    DashboardEvent.ShowSnackbar(
+                        message = error.message ?: "Não foi possível dividir o lançamento.",
+                        isCritical = true
+                    )
+                )
+            }
+        }
+    }
+
+    fun createAutoRule(
+        rawKeyword: String,
+        categoryId: Long,
+        subcategoryId: Long?
+    ) {
+        viewModelScope.launch {
+            val saved = keywordRuleRepository.saveRule(
+                rawKeyword = rawKeyword,
+                categoryId = categoryId,
+                subcategoryId = subcategoryId
+            )
+            if (saved != null) {
+                _events.send(
+                    DashboardEvent.ShowSnackbar("Regra \"${saved.keyword}\" salva.")
+                )
+            } else {
+                _events.send(
+                    DashboardEvent.ShowSnackbar(
+                        message = "Não foi possível salvar a regra.",
+                        isCritical = true
+                    )
+                )
+            }
+        }
+    }
+
     fun deleteTransaction(transactionId: Long) {
         viewModelScope.launch {
             transactionRepository.deleteById(transactionId)
             sheetState.update { current ->
-                if (current.selectedTransactionId == transactionId) {
-                    current.copy(selectedTransactionId = null)
-                } else {
-                    current
-                }
+                current.copy(
+                    selectedTransactionId = current.selectedTransactionId?.takeIf { it != transactionId },
+                    splittingTransactionId = current.splittingTransactionId?.takeIf { it != transactionId }
+                )
             }
             _events.send(DashboardEvent.ShowSnackbar("Lançamento excluído."))
         }

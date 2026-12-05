@@ -57,6 +57,7 @@ import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiPillButton
+import com.meraki.financas.ui.transactions.SplitTransactionSheet
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiAlertWarning
@@ -204,7 +205,21 @@ fun PendingScreen(
         }
     }
 
-    uiState.selectedForCategorization?.let { item ->
+    uiState.selectedForSplit?.let { item ->
+        SplitTransactionSheet(
+            totalAmountCents = item.transaction.amountCents,
+            merchantName = item.transaction.merchantName,
+            categoriesWithSubcategories = uiState.categoriesWithSubcategories,
+            initialCategoryId = item.transaction.categoryId,
+            initialSubcategoryId = item.transaction.subcategoryId,
+            hideValues = uiState.hideValues,
+            onConfirmSplit = { parts ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.splitPendingTransaction(item = item, parts = parts)
+            },
+            onDismiss = viewModel::closeSplitSheet
+        )
+    } ?: uiState.selectedForCategorization?.let { item ->
         CategorizePendingSheet(
             item = item,
             hideValues = uiState.hideValues,
@@ -220,6 +235,7 @@ fun PendingScreen(
                     applyToExistingPending = applyToExisting
                 )
             },
+            onSplitClick = { viewModel.openSplitForPending(item.transaction.id) },
             onDismiss = viewModel::closeCategorizeSheet
         )
     }

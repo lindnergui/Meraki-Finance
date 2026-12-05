@@ -42,6 +42,13 @@ data class SettingsUiState(
     val percentagesSummary: String
         get() = categoriesWithSubcategories.joinToString(" · ") { "${it.category.percentage}%" }
 
+    val categoriesSummary: String
+        get() {
+            val catCount = categoriesWithSubcategories.size
+            val subCount = categoriesWithSubcategories.sumOf { it.subcategories.size }
+            return "$catCount categorias · $subCount subcategorias"
+        }
+
     companion object {
         val WARNING_THRESHOLD_OPTIONS = listOf(70, 75, 80, 85, 90)
     }

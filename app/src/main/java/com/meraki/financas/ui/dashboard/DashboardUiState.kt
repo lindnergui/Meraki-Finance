@@ -17,6 +17,7 @@ data class DashboardTransactionItem(
     val transaction: TransactionEntity,
     val categoryName: String,
     val categoryIconKey: String,
+    val categoryColorHex: String? = null,
     val subcategoryName: String?
 )
 
@@ -42,8 +43,10 @@ data class DashboardUiState(
     val recentTransactions: List<DashboardTransactionItem> = emptyList(),
     val selectedCategoryDetail: CategoryDetailSheetState? = null,
     val selectedTransactionForDetail: DashboardTransactionItem? = null,
+    val selectedTransactionForSplit: DashboardTransactionItem? = null,
     val isAddTransactionSheetVisible: Boolean = false,
     val isEditProfileSheetVisible: Boolean = false,
+    val keywordNormalizedSet: Set<String> = emptySet(),
     val userName: String = "",
     val userAvatarBadge: String = BudgetPreferences.AVATAR_BADGE_INITIALS,
     val hideValues: Boolean = false

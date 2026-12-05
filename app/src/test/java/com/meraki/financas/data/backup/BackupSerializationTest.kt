@@ -44,10 +44,10 @@ class BackupSerializationTest {
             )
         ),
         categories = listOf(
-            BackupCategoryDto(1L, "Custos Fixos", categoryPercentages[0], "EXPENSE", "home", 0),
-            BackupCategoryDto(2L, "Conforto", categoryPercentages[1], "EXPENSE", "weekend", 1),
-            BackupCategoryDto(3L, "Metas", categoryPercentages[2], "GOAL", "flag", 2),
-            BackupCategoryDto(4L, "Liberdade Financeira", categoryPercentages[3], "GOAL", "trending_up", 3)
+            BackupCategoryDto(1L, "Custos Fixos", categoryPercentages[0], "EXPENSE", "home", 0, "#4DD0E1"),
+            BackupCategoryDto(2L, "Conforto", categoryPercentages[1], "EXPENSE", "weekend", 1, "#F5B841"),
+            BackupCategoryDto(3L, "Metas", categoryPercentages[2], "GOAL", "flag", 2, null),
+            BackupCategoryDto(4L, "Liberdade Financeira", categoryPercentages[3], "GOAL", "trending_up", 3, "#D9FF66")
         ),
         subcategories = listOf(
             BackupSubcategoryDto(1L, 1L, "Transporte", 0),
@@ -70,7 +70,8 @@ class BackupSerializationTest {
                 origin = "NOTIFICATION",
                 timestamp = 1_797_000_000_000L,
                 dedupHash = "4290_padaria sao joao",
-                notes = "Café da manhã"
+                notes = "Café da manhã",
+                splitGroupId = "split-abc-01"
             )
         )
     )
@@ -119,6 +120,55 @@ class BackupSerializationTest {
         assertEquals(false, prefs.biometricLockEnabled)
         assertEquals(0, prefs.lockTimeoutSeconds)
         assertEquals(false, prefs.blockScreenshots)
+    }
+
+    @Test
+    fun `decodifica backup v0_2_0 sem colorHex e splitGroupId mantendo null por padrao`() {
+        val v020Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAt": 1797000000000,
+              "preferences": {
+                "onboardingCompleted": true,
+                "billingCycleStartDay": 1,
+                "alertsEnabled": true,
+                "warningThresholdPercent": 80,
+                "monitoredPackages": ["com.nu.production"],
+                "userName": "Guilherme",
+                "userAvatarBadge": "initials",
+                "hideValues": true,
+                "biometricLockEnabled": true,
+                "lockTimeoutSeconds": 60,
+                "blockScreenshots": false
+              },
+              "incomeSources": [],
+              "categories": [
+                {"id": 1, "name": "Essenciais", "percentage": 70, "type": "EXPENSE", "iconKey": "home", "displayOrder": 0},
+                {"id": 2, "name": "Reserva", "percentage": 30, "type": "GOAL", "iconKey": "savings", "displayOrder": 1}
+              ],
+              "subcategories": [],
+              "keywordRules": [],
+              "transactions": [
+                {
+                  "id": 99,
+                  "amountCents": 8500,
+                  "merchantName": "Mercado Central",
+                  "categoryId": 1,
+                  "status": "CONFIRMED",
+                  "origin": "MANUAL",
+                  "timestamp": 1797000000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = BackupManager.decodeAndValidateSnapshot(v020Json)
+        assertTrue(result.isSuccess)
+        val snapshot = result.getOrThrow()
+        assertEquals(null, snapshot.categories.first().colorHex)
+        assertEquals(null, snapshot.transactions.first().splitGroupId)
+        assertEquals(true, snapshot.preferences.hideValues)
+        assertEquals(60, snapshot.preferences.lockTimeoutSeconds)
     }
 
     @Test

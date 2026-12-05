@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,6 +72,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.BudgetTemplate
+import com.meraki.financas.domain.model.BudgetTemplates
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.usecase.ObserveMonthlyBudgetUseCase
 import com.meraki.financas.domain.util.CurrencyFormatter
@@ -82,6 +86,7 @@ import com.meraki.financas.ui.components.MerakiHighlightCard
 import com.meraki.financas.ui.components.MerakiMonogramLogo
 import com.meraki.financas.ui.components.MerakiPillButton
 import com.meraki.financas.ui.components.UserAvatarBadge
+import com.meraki.financas.ui.components.horizontalFadingEdge
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiAlertWarning
@@ -174,6 +179,7 @@ fun OnboardingScreen(
 
                     1 -> AllocationStepContent(
                         uiState = uiState,
+                        onSelectTemplate = viewModel::selectTemplate,
                         onPercentageChange = viewModel::updateCategoryPercentage,
                         onStepPercentage = viewModel::stepCategoryPercentage
                     )
@@ -502,11 +508,13 @@ private fun IncomeStepContent(
 @Composable
 private fun AllocationStepContent(
     uiState: OnboardingUiState,
+    onSelectTemplate: (BudgetTemplate) -> Unit,
     onPercentageChange: (Long, Int) -> Unit,
     onStepPercentage: (Long, Int) -> Unit
 ) {
     val isExact = uiState.totalPercentage == 100
     val haptic = LocalHapticFeedback.current
+    val templateListState = rememberLazyListState()
     var previousTotal by remember { mutableIntStateOf(uiState.totalPercentage) }
     LaunchedEffect(uiState.totalPercentage) {
         if (uiState.totalPercentage == 100 && previousTotal != 100) {
@@ -535,7 +543,34 @@ private fun AllocationStepContent(
             color = MerakiTextSecondary
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyRow(
+            state = templateListState,
+            modifier = Modifier.horizontalFadingEdge(templateListState),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(BudgetTemplates.ALL, key = { it.id }) { template ->
+                val isSelected = uiState.selectedTemplateId == template.id
+                Surface(
+                    onClick = { onSelectTemplate(template) },
+                    shape = CircleShape,
+                    color = if (isSelected) MerakiAcidLime else MerakiSurfaceElevated,
+                    border = if (isSelected) null else BorderStroke(1.dp, MerakiBorder)
+                ) {
+                    Text(
+                        text = template.shortLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = if (isSelected) MerakiOnAcidLime else MerakiTextPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -599,7 +634,7 @@ private fun AllocationStepContent(
                                 Icon(
                                     imageVector = CategoryIconMapper.iconFor(category.iconKey),
                                     contentDescription = null,
-                                    tint = MerakiAcidLime,
+                                    tint = CategoryIconMapper.accentColorFor(category.colorHex),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

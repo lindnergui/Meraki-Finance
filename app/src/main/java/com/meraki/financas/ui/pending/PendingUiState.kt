@@ -32,6 +32,7 @@ data class PendingUiState(
     val items: List<PendingTransactionItem> = emptyList(),
     val categoriesWithSubcategories: List<CategoryWithSubcategories> = emptyList(),
     val selectedForCategorization: PendingTransactionItem? = null,
+    val selectedForSplit: PendingTransactionItem? = null,
     val isNotificationAccessGranted: Boolean = false,
     val hideValues: Boolean = false
 ) {

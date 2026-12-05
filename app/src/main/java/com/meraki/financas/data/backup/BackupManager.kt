@@ -76,7 +76,8 @@ class BackupManager(
                     percentage = it.percentage,
                     type = it.type.name,
                     iconKey = it.iconKey,
-                    displayOrder = it.displayOrder
+                    displayOrder = it.displayOrder,
+                    colorHex = it.colorHex
                 )
             },
             subcategories = subcategories.map {
@@ -110,7 +111,8 @@ class BackupManager(
                     origin = it.origin.name,
                     timestamp = it.timestamp,
                     dedupHash = it.dedupHash,
-                    notes = it.notes
+                    notes = it.notes,
+                    splitGroupId = it.splitGroupId
                 )
             }
         )
@@ -133,7 +135,8 @@ class BackupManager(
                 percentage = dto.percentage,
                 type = CategoryType.valueOf(dto.type),
                 iconKey = dto.iconKey,
-                displayOrder = dto.displayOrder
+                displayOrder = dto.displayOrder,
+                colorHex = dto.colorHex?.trim()?.takeIf { it.isNotEmpty() }
             )
         }
 
@@ -186,7 +189,8 @@ class BackupManager(
                 origin = TransactionOrigin.valueOf(dto.origin),
                 timestamp = dto.timestamp,
                 dedupHash = dto.dedupHash,
-                notes = dto.notes
+                notes = dto.notes,
+                splitGroupId = dto.splitGroupId?.trim()?.takeIf { it.isNotEmpty() }
             )
         }
 
@@ -287,7 +291,7 @@ class BackupManager(
                 )
             }
 
-            if (snapshot.schemaVersion != MerakiBackupSnapshot.CURRENT_SCHEMA_VERSION) {
+            if (snapshot.schemaVersion !in MerakiBackupSnapshot.SUPPORTED_SCHEMA_VERSIONS) {
                 return Result.failure(
                     IllegalArgumentException("Versão de backup não suportada: v${snapshot.schemaVersion}.")
                 )

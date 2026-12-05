@@ -1,0 +1,7 @@
+Novidades da versão 0.3.0:
+• Orçamento 100% flexível: templates iniciais no Onboarding (Meraki Padrão, 50/30/20 e Foco em Reserva) e CRUD completo de categorias e subcategorias em Ajustes.
+• Cores personalizadas e 16+ ícones selecionáveis para cada categoria, refletidos no Dashboard e nos gráficos.
+• Edição completa de lançamentos (valor, estabelecimento, categoria, subcategoria, data, observação) e criação rápida de regra automática.
+• Divisão de gastos (Split): divida um lançamento manual ou notificação bancária entre múltiplas categorias mantendo a soma exata.
+• Novo Extrato completo ("Ver todos") com busca instantânea sem acento, filtros combináveis por período/categoria/origem, ordenação e agrupamento diário.
+• Migração explícita Room v1 → v2 sem perda de dados e retrocompatibilidade total com backups das versões 0.1.0 e 0.2.0.

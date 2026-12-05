@@ -44,8 +44,29 @@ interface TransactionDao {
         status: TransactionStatus = TransactionStatus.CONFIRMED
     ): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE status = :status ORDER BY timestamp DESC, id DESC")
+    fun observeAllConfirmed(
+        status: TransactionStatus = TransactionStatus.CONFIRMED
+    ): Flow<List<TransactionEntity>>
+
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC, id DESC")
     suspend fun getAllSnapshot(): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId")
+    suspend fun countByCategoryId(categoryId: Long): Int
+
+    @Query(
+        """
+        UPDATE transactions
+        SET categoryId = :toCategoryId,
+            subcategoryId = NULL
+        WHERE categoryId = :fromCategoryId
+        """
+    )
+    suspend fun reassignCategory(fromCategoryId: Long, toCategoryId: Long)
+
+    @Query("SELECT * FROM transactions WHERE splitGroupId = :splitGroupId ORDER BY id ASC")
+    suspend fun getBySplitGroupId(splitGroupId: String): List<TransactionEntity>
 
     @Query(
         """

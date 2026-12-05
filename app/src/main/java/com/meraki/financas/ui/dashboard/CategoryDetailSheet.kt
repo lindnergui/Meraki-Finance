@@ -60,6 +60,7 @@ fun CategoryDetailSheet(
     detailState: CategoryDetailSheetState,
     hideValues: Boolean,
     formatDateTime: (Long) -> String,
+    onTransactionClick: (Long) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -98,6 +99,7 @@ fun CategoryDetailSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
+                val headerAccent = CategoryIconMapper.accentColorFor(summary.category.colorHex)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -108,13 +110,13 @@ fun CategoryDetailSheet(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(CircleShape)
-                                .background(MerakiSurfaceElevated),
+                                .background(headerAccent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = CategoryIconMapper.iconFor(summary.category.iconKey),
                                 contentDescription = null,
-                                tint = MerakiAcidLime
+                                tint = headerAccent
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -244,7 +246,10 @@ fun CategoryDetailSheet(
                 }
             } else {
                 items(detailState.transactions, key = { it.transaction.id }) { item ->
-                    MerakiCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    MerakiCard(
+                        onClick = { onTransactionClick(item.transaction.id) },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,

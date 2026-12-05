@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -74,6 +73,8 @@ import com.meraki.financas.ui.components.MerakiCard
 import com.meraki.financas.ui.components.MerakiHighlightCard
 import com.meraki.financas.ui.components.UserAvatarBadge
 import com.meraki.financas.ui.settings.EditProfileSheet
+import com.meraki.financas.ui.transactions.EditTransactionSheet
+import com.meraki.financas.ui.transactions.SplitTransactionSheet
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
 import com.meraki.financas.ui.theme.MerakiAlertWarning
@@ -99,6 +100,7 @@ private val SHORT_MONTHS_PT_BR = listOf(
 fun DashboardScreen(
     contentPadding: PaddingValues,
     onOpenPending: () -> Unit,
+    onOpenAllTransactions: () -> Unit,
     modifier: Modifier = Modifier,
     openAddTransactionTrigger: Int = 0,
     onOpenAddTransactionConsumed: () -> Unit = {},
@@ -213,11 +215,24 @@ fun DashboardScreen(
 
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Últimos lançamentos",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MerakiTextPrimary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Últimos lançamentos",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MerakiTextPrimary
+                        )
+                        TextButton(onClick = onOpenAllTransactions) {
+                            Text(
+                                text = "Ver todos",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MerakiAcidLime
+                            )
+                        }
+                    }
                 }
 
                 if (uiState.recentTransactions.isEmpty()) {
@@ -298,14 +313,61 @@ fun DashboardScreen(
         }
     }
 
-    uiState.selectedCategoryDetail?.let { detailState ->
-        CategoryDetailSheet(
-            detailState = detailState,
+    val splittingTx = uiState.selectedTransactionForSplit
+    val editingTx = uiState.selectedTransactionForDetail
+
+    if (splittingTx != null) {
+        SplitTransactionSheet(
+            totalAmountCents = splittingTx.transaction.amountCents,
+            merchantName = splittingTx.transaction.merchantName,
+            categoriesWithSubcategories = uiState.categoriesWithSubcategories,
+            initialCategoryId = splittingTx.transaction.categoryId,
+            initialSubcategoryId = splittingTx.transaction.subcategoryId,
             hideValues = uiState.hideValues,
-            formatDateTime = ::formatTransactionDateTime,
-            onDeleteTransaction = viewModel::deleteTransaction,
-            onDismiss = viewModel::closeCategoryDetail
+            onConfirmSplit = { parts ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.confirmSplit(parts)
+            },
+            onDismiss = viewModel::closeSplitSheet
         )
+    } else if (editingTx != null) {
+        val suggestedKw = remember(editingTx.transaction.id, editingTx.transaction.merchantName) {
+            viewModel.suggestKeyword(editingTx.transaction.merchantName)
+        }
+        EditTransactionSheet(
+            transaction = editingTx.transaction,
+            categoriesWithSubcategories = uiState.categoriesWithSubcategories,
+            hideValues = uiState.hideValues,
+            suggestedKeyword = suggestedKw,
+            hasExactKeywordRule = viewModel.isExactKeywordSaved(suggestedKw),
+            onSave = { txId, amountCents, merchantName, categoryId, subcategoryId, timestamp, notes ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.updateTransaction(
+                    transactionId = txId,
+                    amountCents = amountCents,
+                    merchantName = merchantName,
+                    categoryId = categoryId,
+                    subcategoryId = subcategoryId,
+                    timestamp = timestamp,
+                    notes = notes
+                )
+            },
+            onOpenSplit = viewModel::openSplitFromEditing,
+            onCreateAutoRule = viewModel::createAutoRule,
+            onDelete = viewModel::deleteTransaction,
+            onDismiss = viewModel::closeTransactionDetail
+        )
+    } else {
+        uiState.selectedCategoryDetail?.let { detailState ->
+            CategoryDetailSheet(
+                detailState = detailState,
+                hideValues = uiState.hideValues,
+                formatDateTime = ::formatTransactionDateTime,
+                onTransactionClick = viewModel::openTransactionDetail,
+                onDeleteTransaction = viewModel::deleteTransaction,
+                onDismiss = viewModel::closeCategoryDetail
+            )
+        }
     }
 
     if (uiState.isAddTransactionSheetVisible) {
@@ -332,16 +394,6 @@ fun DashboardScreen(
             initialAvatarBadge = uiState.userAvatarBadge,
             onSave = viewModel::saveProfile,
             onDismiss = viewModel::closeEditProfileSheet
-        )
-    }
-
-    uiState.selectedTransactionForDetail?.let { txItem ->
-        TransactionActionDialog(
-            item = txItem,
-            hideValues = uiState.hideValues,
-            formattedDate = formatTransactionDateTime(txItem.transaction.timestamp),
-            onDelete = { viewModel.deleteTransaction(txItem.transaction.id) },
-            onDismiss = viewModel::closeTransactionDetail
         )
     }
 }
@@ -662,17 +714,18 @@ private fun CategoryBudgetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
+                val categoryAccent = CategoryIconMapper.accentColorFor(summary.category.colorHex)
                 Box(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(MerakiSurfaceElevated),
+                        .background(categoryAccent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = CategoryIconMapper.iconFor(summary.category.iconKey),
                         contentDescription = null,
-                        tint = MerakiAcidLime,
+                        tint = categoryAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -775,17 +828,18 @@ private fun RecentTransactionRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
+                val txAccent = CategoryIconMapper.accentColorFor(item.categoryColorHex)
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(MerakiSurfaceElevated),
+                        .background(txAccent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = CategoryIconMapper.iconFor(item.categoryIconKey),
                         contentDescription = null,
-                        tint = MerakiAcidLime,
+                        tint = txAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -823,82 +877,6 @@ private fun RecentTransactionRow(
                 contentAlignment = Alignment.CenterEnd
             )
         }
-    }
-}
-
-@Composable
-private fun TransactionActionDialog(
-    item: DashboardTransactionItem,
-    hideValues: Boolean,
-    formattedDate: String,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var confirmDelete by remember { mutableStateOf(false) }
-
-    if (confirmDelete) {
-        DeleteTransactionDialog(
-            merchantName = item.transaction.merchantName,
-            amountCents = item.transaction.amountCents,
-            hideValues = hideValues,
-            onConfirm = onDelete,
-            onDismiss = { confirmDelete = false }
-        )
-    } else {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = MerakiSurface,
-            titleContentColor = MerakiTextPrimary,
-            textContentColor = MerakiTextSecondary,
-            title = {
-                Text(
-                    text = item.transaction.merchantName,
-                    style = MaterialTheme.typography.titleLarge
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = CurrencyFormatter.formatOrMask(item.transaction.amountCents, hideValues),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MerakiAcidLime
-                    )
-                    Text(
-                        text = buildString {
-                            append(item.categoryName)
-                            if (!item.subcategoryName.isNullOrBlank()) {
-                                append(" · ")
-                                append(item.subcategoryName)
-                            }
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MerakiTextPrimary
-                    )
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MerakiTextSecondary
-                    )
-                    if (!item.transaction.notes.isNullOrBlank()) {
-                        Text(
-                            text = "Obs.: ${item.transaction.notes}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MerakiTextSecondary
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = true }) {
-                    Text("Excluir", color = MerakiAlertCritical)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("Fechar", color = MerakiTextSecondary)
-                }
-            }
-        )
     }
 }
 

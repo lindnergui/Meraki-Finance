@@ -27,7 +27,8 @@ import com.meraki.financas.domain.model.TransactionStatus
         Index(value = ["categoryId"]),
         Index(value = ["subcategoryId"]),
         Index(value = ["dedupHash"]),
-        Index(value = ["status", "timestamp"])
+        Index(value = ["status", "timestamp"]),
+        Index(value = ["splitGroupId"])
     ]
 )
 data class TransactionEntity(
@@ -43,5 +44,6 @@ data class TransactionEntity(
     val origin: TransactionOrigin,
     val timestamp: Long,
     val dedupHash: String? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val splitGroupId: String? = null
 )

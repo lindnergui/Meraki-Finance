@@ -1,6 +1,7 @@
 package com.meraki.financas.ui.onboarding
 
 import com.meraki.financas.data.preferences.BudgetPreferences
+import com.meraki.financas.domain.model.BudgetTemplates
 import com.meraki.financas.domain.model.CategoryType
 
 data class IncomeDraft(
@@ -14,7 +15,8 @@ data class CategoryAllocationDraft(
     val name: String,
     val type: CategoryType,
     val iconKey: String,
-    val percentage: Int
+    val percentage: Int,
+    val colorHex: String? = null
 )
 
 data class MonitoredBankOption(
@@ -33,6 +35,8 @@ data class OnboardingUiState(
         IncomeDraft(localId = 1, name = "Salário", amountCents = 0L)
     ),
     val billingCycleStartDay: Int = BudgetPreferences.DEFAULT_BILLING_CYCLE_START_DAY,
+    val selectedTemplateId: String = BudgetTemplates.MERAKI_DEFAULT.id,
+    val hasCustomTemplateSelected: Boolean = false,
     val categoryDrafts: List<CategoryAllocationDraft> = emptyList(),
     val monitoredPackages: Set<String> = BudgetPreferences.DEFAULT_MONITORED_PACKAGES,
     val isNotificationAccessGranted: Boolean = false,

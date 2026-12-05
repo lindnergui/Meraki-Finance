@@ -51,12 +51,28 @@ interface CategoryDao {
     @Query("UPDATE categories SET percentage = :percentage WHERE id = :categoryId")
     suspend fun updateCategoryPercentage(categoryId: Long, percentage: Int)
 
+    @Query("UPDATE categories SET displayOrder = :displayOrder WHERE id = :categoryId")
+    suspend fun updateCategoryOrder(categoryId: Long, displayOrder: Int)
+
     @Transaction
     suspend fun updatePercentagesAtomically(percentages: Map<Long, Int>) {
         percentages.forEach { (categoryId, percentage) ->
             updateCategoryPercentage(categoryId = categoryId, percentage = percentage)
         }
     }
+
+    @Transaction
+    suspend fun updateCategoryOrdersAtomically(orders: Map<Long, Int>) {
+        orders.forEach { (categoryId, order) ->
+            updateCategoryOrder(categoryId = categoryId, displayOrder = order)
+        }
+    }
+
+    @Query("SELECT * FROM subcategories WHERE categoryId = :categoryId ORDER BY displayOrder ASC, id ASC")
+    suspend fun getSubcategoriesForCategory(categoryId: Long): List<SubcategoryEntity>
+
+    @Query("UPDATE subcategories SET name = :name WHERE id = :subcategoryId")
+    suspend fun renameSubcategory(subcategoryId: Long, name: String)
 
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun deleteCategoryById(id: Long)

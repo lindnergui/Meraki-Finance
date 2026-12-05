@@ -109,25 +109,28 @@ Whitelist
 ```text
 com.meraki.financas
 ├── data/
-│   ├── local/ (entity, dao, AppDatabase)
+│   ├── backup/ (MerakiBackupModels, BackupManager)
+│   ├── local/ (entity, dao, AppDatabase v2 + MIGRATION_1_2, schemas exportados)
 │   ├── preferences/
 │   └── repository/
 ├── di/ (AppModule)
 ├── domain/
-│   ├── model/
+│   ├── model/ (BudgetTemplate, CategoryType, ...)
 │   ├── parser/
-│   └── usecase/
+│   ├── usecase/ (UpdateTransactionUseCase, SplitTransactionUseCase, SearchTransactionsUseCase, ...)
+│   └── util/ (BudgetRebalancer, CurrencyFormatter, GreetingFormatter, TextNormalizer, ...)
 ├── service/
 └── ui/
     ├── theme/
-    ├── components/ (MerakiMonogramLogo, UserAvatarBadge, MaskedAmountText, horizontalFadingEdge)
+    ├── components/ (MerakiMonogramLogo, UserAvatarBadge, MaskedAmountText, CategoryIconMapper, horizontalFadingEdge)
     ├── security/ (AppLockManager, AppLockPolicy, BiometricAuthHelper, MerakiLockScreen)
     ├── navigation/
     ├── onboarding/
     ├── dashboard/
     ├── pending/
     ├── analytics/
-    └── settings/
+    ├── transactions/ (TransactionsScreen, EditTransactionSheet, SplitTransactionSheet)
+    └── settings/ (SettingsScreen, ManageCategoriesScreen, CategoryEditorSheet, ...)
 ```
 
 ---
@@ -141,7 +144,16 @@ com.meraki.financas
 
 ---
 
-## 8. Regras para o Agente
+## 8. Flexibilidade de Orçamento, Split, Extrato e Migração Room v1 → v2 (`v0.3.0`)
+
+- **Banco de Dados (`AppDatabase` v2):** Schema exportado via KSP (`app/schemas/`) com `exportSchema = true` e migração explícita `MIGRATION_1_2` adicionando `categories.colorHex`, `transactions.splitGroupId` e índice `index_transactions_splitGroupId` (proibido `fallbackToDestructiveMigration()`).
+- **Templates e CRUD de Categorias:** Modelos iniciais (`Meraki Padrão 9/9/32/50`, `50/30/20`, `55/15/30`) no Passo 2 do Onboarding e gerenciador completo em `Ajustes → Categorias e Subcategorias` (`ManageCategoriesScreen` + `CategoryEditorSheet`) com `BudgetRebalancer` garantindo soma exata de `100%`, paleta curada de 8 cores + 16 ícones, reordenação e reatribuição segura na exclusão.
+- **Edição e Divisão de Gastos (`Split`):** `EditTransactionSheet` permite editar todos os campos, criar regra automática em 1 toque, excluir ou dividir o gasto em `SplitTransactionSheet` (`SplitTransactionUseCase`) mantendo `splitGroupId` compartilhado, soma exata entre partes e reavaliação de alertas por categoria.
+- **Extrato Pesquisável (`TransactionsScreen`):** Acessível via `"Ver todos"` no Dashboard, com busca instantânea sem acento (`TextNormalizer`), filtros combináveis (período, categoria, origem, ordenação), resumo com `MaskedAmountText` e agrupamento diário.
+
+---
+
+## 9. Regras para o Agente
 
 1. **Consultar a Arquitetura:** Sempre consultar este arquivo antes de criar novas dependências ou telas.
 2. **Modularidade:** Manter arquivos pequenos, coesos e com nomes claros.

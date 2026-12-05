@@ -29,7 +29,9 @@ import com.meraki.financas.ui.components.MerakiBackground
 import com.meraki.financas.ui.dashboard.DashboardScreen
 import com.meraki.financas.ui.onboarding.OnboardingScreen
 import com.meraki.financas.ui.pending.PendingScreen
+import com.meraki.financas.ui.settings.ManageCategoriesScreen
 import com.meraki.financas.ui.settings.SettingsScreen
+import com.meraki.financas.ui.transactions.TransactionsScreen
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import org.koin.androidx.compose.koinViewModel
 
@@ -137,6 +139,11 @@ fun MerakiNavHost(
                         onOpenAddTransactionConsumed = onAddTransactionTriggerConsumed,
                         onOpenPending = {
                             navigateToTopLevelTab(navController, MerakiTopLevelTab.PENDING)
+                        },
+                        onOpenAllTransactions = {
+                            navController.navigate(TransactionsRoute) {
+                                launchSingleTop = true
+                            }
                         }
                     )
                 }
@@ -147,7 +154,24 @@ fun MerakiNavHost(
                     AnalyticsScreen(contentPadding = screenPadding)
                 }
                 composable<SettingsRoute> {
-                    SettingsScreen(contentPadding = screenPadding)
+                    SettingsScreen(
+                        contentPadding = screenPadding,
+                        onOpenManageCategories = {
+                            navController.navigate(ManageCategoriesRoute) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+                composable<ManageCategoriesRoute> {
+                    ManageCategoriesScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable<TransactionsRoute> {
+                    TransactionsScreen(
+                        onBack = { navController.popBackStack() }
+                    )
                 }
             }
         }

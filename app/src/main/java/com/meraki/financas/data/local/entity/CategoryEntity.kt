@@ -12,5 +12,6 @@ data class CategoryEntity(
     val percentage: Int,
     val type: CategoryType,
     val iconKey: String,
-    val displayOrder: Int
+    val displayOrder: Int,
+    val colorHex: String? = null
 )

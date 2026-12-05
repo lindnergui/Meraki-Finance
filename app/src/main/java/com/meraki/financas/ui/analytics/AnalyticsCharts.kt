@@ -41,6 +41,7 @@ import com.meraki.financas.domain.model.CategoryBudgetSummary
 import com.meraki.financas.domain.model.CategoryType
 import com.meraki.financas.domain.model.MonthlyHistoryPoint
 import com.meraki.financas.domain.util.CurrencyFormatter
+import com.meraki.financas.ui.components.CategoryIconMapper
 import com.meraki.financas.ui.components.MaskedAmountText
 import com.meraki.financas.ui.theme.MerakiAcidLime
 import com.meraki.financas.ui.theme.MerakiAlertCritical
@@ -109,11 +110,12 @@ fun BudgetVsActualChart(
                 label = "ActualBar_${summary.category.id}"
             )
 
+            val customOrDefaultColor = CategoryIconMapper.accentColorFor(summary.category.colorHex)
             val actualColor = when {
-                summary.category.type == CategoryType.GOAL -> MerakiAcidLime
+                summary.category.type == CategoryType.GOAL -> customOrDefaultColor
                 summary.alertLevel == BudgetAlertLevel.EXCEEDED_100 -> MerakiAlertCritical
                 summary.alertLevel == BudgetAlertLevel.WARNING_80 -> MerakiAlertWarning
-                else -> MerakiAcidLime
+                else -> customOrDefaultColor
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -233,7 +235,7 @@ fun CategoryDonutChart(
                         if (summary.spentCents > 0L) {
                             val fraction = summary.spentCents.toFloat() / totalSpentCents.toFloat()
                             val sliceSweep = availableDegrees * fraction * sweepProgress
-                            val sliceColor = DONUT_PALETTE[index % DONUT_PALETTE.size]
+                            val sliceColor = CategoryIconMapper.chartColorFor(summary.category.colorHex, index)
 
                             if (sliceSweep > 0.5f) {
                                 drawArc(
@@ -276,7 +278,7 @@ fun CategoryDonutChart(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             categories.forEachIndexed { index, summary ->
-                val sliceColor = DONUT_PALETTE[index % DONUT_PALETTE.size]
+                val sliceColor = CategoryIconMapper.chartColorFor(summary.category.colorHex, index)
                 val share = if (totalSpentCents > 0L) {
                     (summary.spentCents.toDouble() * 100.0) / totalSpentCents.toDouble()
                 } else {

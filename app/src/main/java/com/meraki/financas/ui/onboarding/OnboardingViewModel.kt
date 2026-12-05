@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.meraki.financas.data.local.DatabaseSeeder
 import com.meraki.financas.data.preferences.BudgetPreferences
 import com.meraki.financas.data.repository.BudgetRepository
+import com.meraki.financas.domain.model.BudgetTemplate
+import com.meraki.financas.domain.model.BudgetTemplates
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,7 @@ class OnboardingViewModel(
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     private var nextLocalIncomeId = 2
+    private var initialDbCategoryDrafts: List<CategoryAllocationDraft> = emptyList()
 
     init {
         loadInitialData()
@@ -46,21 +49,27 @@ class OnboardingViewModel(
                 listOf(IncomeDraft(localId = 1, name = "Salário", amountCents = 0L))
             }
 
+            val dbDrafts = categories.map { category ->
+                CategoryAllocationDraft(
+                    categoryId = category.id,
+                    name = category.name,
+                    type = category.type,
+                    iconKey = category.iconKey,
+                    percentage = category.percentage,
+                    colorHex = category.colorHex
+                )
+            }
+            initialDbCategoryDrafts = dbDrafts
+
             _uiState.update { current ->
                 current.copy(
                     isLoading = false,
                     userName = settings.userName,
                     incomeDrafts = initialIncomes,
                     billingCycleStartDay = settings.billingCycleStartDay,
-                    categoryDrafts = categories.map { category ->
-                        CategoryAllocationDraft(
-                            categoryId = category.id,
-                            name = category.name,
-                            type = category.type,
-                            iconKey = category.iconKey,
-                            percentage = category.percentage
-                        )
-                    },
+                    selectedTemplateId = BudgetTemplates.MERAKI_DEFAULT.id,
+                    hasCustomTemplateSelected = false,
+                    categoryDrafts = dbDrafts,
                     monitoredPackages = settings.monitoredPackages
                 )
             }
@@ -124,6 +133,33 @@ class OnboardingViewModel(
     fun updateBillingCycleStartDay(day: Int) {
         val safeDay = day.coerceIn(1, 28)
         _uiState.update { it.copy(billingCycleStartDay = safeDay, errorMessage = null) }
+    }
+
+    fun selectTemplate(template: BudgetTemplate) {
+        val useInitialDbRows =
+            template.id == BudgetTemplates.MERAKI_DEFAULT.id && initialDbCategoryDrafts.isNotEmpty()
+        val updatedDrafts = if (useInitialDbRows) {
+            initialDbCategoryDrafts
+        } else {
+            template.categories.mapIndexed { index, cat ->
+                CategoryAllocationDraft(
+                    categoryId = -(index + 1L),
+                    name = cat.name,
+                    type = cat.type,
+                    iconKey = cat.iconKey,
+                    percentage = cat.percentage,
+                    colorHex = cat.colorHex
+                )
+            }
+        }
+        _uiState.update { state ->
+            state.copy(
+                selectedTemplateId = template.id,
+                hasCustomTemplateSelected = !useInitialDbRows,
+                categoryDrafts = updatedDrafts,
+                errorMessage = null
+            )
+        }
     }
 
     fun updateCategoryPercentage(categoryId: Long, percentage: Int) {
@@ -214,10 +250,18 @@ class OnboardingViewModel(
                         )
                     }
 
-                val percentagesMap = snapshot.categoryDrafts.associate {
-                    it.categoryId to it.percentage
+                if (snapshot.hasCustomTemplateSelected) {
+                    val selectedTemplate = BudgetTemplates.findById(snapshot.selectedTemplateId)
+                    budgetRepository.applyBudgetTemplate(
+                        template = selectedTemplate,
+                        percentageOverrides = snapshot.categoryDrafts.map { it.percentage }
+                    ).getOrThrow()
+                } else {
+                    val percentagesMap = snapshot.categoryDrafts.associate {
+                        it.categoryId to it.percentage
+                    }
+                    budgetRepository.updateCategoryPercentages(percentagesMap).getOrThrow()
                 }
-                budgetRepository.updateCategoryPercentages(percentagesMap).getOrThrow()
                 budgetRepository.setUserName(snapshot.userName)
                 budgetRepository.setBillingCycleStartDay(snapshot.billingCycleStartDay)
                 budgetRepository.setMonitoredPackages(snapshot.monitoredPackages)

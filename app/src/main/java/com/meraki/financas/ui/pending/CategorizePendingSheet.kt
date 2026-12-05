@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.domain.util.CurrencyFormatter
 import com.meraki.financas.ui.components.CategoryIconMapper
+import com.meraki.financas.ui.components.MerakiButtonVariant
 import com.meraki.financas.ui.components.MerakiPillButton
 import com.meraki.financas.ui.components.horizontalFadingEdge
 import com.meraki.financas.ui.theme.MerakiAcidLime
@@ -70,6 +73,7 @@ fun CategorizePendingSheet(
         keyword: String,
         applyToExistingPending: Boolean
     ) -> Unit,
+    onSplitClick: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -313,6 +317,17 @@ fun CategorizePendingSheet(
                         keyword,
                         applyToExistingPending
                     )
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            MerakiPillButton(
+                text = "Dividir gasto (Split)",
+                variant = MerakiButtonVariant.Secondary,
+                leadingIcon = Icons.AutoMirrored.Rounded.CallSplit,
+                onClick = {
+                    clearKeyboard()
+                    onSplitClick()
                 },
                 modifier = Modifier.fillMaxWidth()
             )

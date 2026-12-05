@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 class TransactionRepository(
     private val transactionDao: TransactionDao
 ) {
+    fun observeAllConfirmed(): Flow<List<TransactionEntity>> =
+        transactionDao.observeAllConfirmed()
+
     fun observeConfirmedInPeriod(startMillis: Long, endMillis: Long): Flow<List<TransactionEntity>> =
         transactionDao.observeConfirmedInPeriod(startMillis = startMillis, endMillis = endMillis)
 
@@ -36,6 +39,15 @@ class TransactionRepository(
 
     suspend fun getById(id: Long): TransactionEntity? =
         transactionDao.getById(id)
+
+    suspend fun getBySplitGroupId(splitGroupId: String): List<TransactionEntity> =
+        transactionDao.getBySplitGroupId(splitGroupId)
+
+    suspend fun countByCategoryId(categoryId: Long): Int =
+        transactionDao.countByCategoryId(categoryId)
+
+    suspend fun insertAll(transactions: List<TransactionEntity>) =
+        transactionDao.insertAll(transactions)
 
     suspend fun isDuplicate(
         dedupHash: String,

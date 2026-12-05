@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Restore
@@ -93,6 +94,7 @@ import org.koin.compose.koinInject
 @Composable
 fun SettingsScreen(
     contentPadding: PaddingValues,
+    onOpenManageCategories: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = koinViewModel(),
     appLockManager: AppLockManager = koinInject()
@@ -383,6 +385,16 @@ fun SettingsScreen(
                             title = "Porcentagens das Categorias",
                             subtitle = uiState.percentagesSummary.ifEmpty { "Configurar divisão" },
                             onClick = { viewModel.openSheet(SettingsSheet.EDIT_PERCENTAGES) }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = MerakiBorder
+                        )
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Category,
+                            title = "Categorias e Subcategorias",
+                            subtitle = uiState.categoriesSummary,
+                            onClick = onOpenManageCategories
                         )
                     }
                 }

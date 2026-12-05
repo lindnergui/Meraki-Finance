@@ -24,6 +24,12 @@ data object AnalyticsRoute
 @Serializable
 data object SettingsRoute
 
+@Serializable
+data object ManageCategoriesRoute
+
+@Serializable
+data object TransactionsRoute
+
 enum class MerakiTopLevelTab(
     val label: String,
     val icon: ImageVector,
