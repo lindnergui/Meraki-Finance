@@ -5,6 +5,13 @@
 Meraki Finance combines percentage-based envelope budgeting with automatic local parsing of bank and wallet notifications — with **zero `INTERNET` permission** in its manifest. Every ledger entry, category, keyword rule, and backup stays strictly on your device.
 
 > **Privacy commitment:** Read [PRIVACY.md](PRIVACY.md) for the complete English & Portuguese data-handling breakdown.
+>
+> ## Download
+
+[![Get it on Obtainium](https://img.shields.io/badge/Get_it_on-Obtainium-8a2be2?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/lindnergui/Meraki-Finance)
+[![GitHub Release](https://img.shields.io/badge/GitHub-Releases-181717?style=for-the-badge&logo=github)](https://github.com/lindnergui/Meraki-Finance/releases/latest)
+
+> **Tip:** Install via **Obtainium** to receive automatic updates directly from GitHub Releases.
 
 ---
 
