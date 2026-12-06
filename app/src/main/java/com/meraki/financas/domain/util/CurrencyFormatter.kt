@@ -85,7 +85,8 @@ object CurrencyFormatter {
     /**
      * Converte um valor decimal para centavos ([Long]) com arredondamento seguro.
      */
-    fun reaisToCents(amount: Double): Long = (amount * 100.0).roundToLong()
+    fun reaisToCents(amount: Double): Long =
+        if (amount.isFinite()) (amount * 100.0).roundToLong() else 0L
 
     /**
      * Formata uma porcentagem já em escala 0..100, ex.: `91.4` -> `"91,4%"`.
@@ -106,7 +107,8 @@ object CurrencyFormatter {
         } else {
             DecimalFormatSymbols(Locale.US)
         }
-        val formatted = DecimalFormat(pattern, symbols).format(percentage)
+        val safePercentage = if (percentage.isFinite()) percentage else 0.0
+        val formatted = DecimalFormat(pattern, symbols).format(safePercentage)
         return "$formatted%"
     }
 

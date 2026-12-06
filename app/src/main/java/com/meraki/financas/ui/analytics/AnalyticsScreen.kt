@@ -387,8 +387,8 @@ private fun FutureInstallmentsCard(
                                 .clip(CircleShape)
                                 .background(MerakiSurfaceElevated)
                         ) {
-                            val fraction = (month.totalCents.toFloat() / maxMonthCents.toFloat())
-                                .coerceIn(0.06f, 1f)
+                            val rawFraction = month.totalCents.toFloat() / maxMonthCents.toFloat()
+                            val fraction = if (rawFraction.isFinite()) rawFraction.coerceIn(0.06f, 1f) else 0f
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(fraction)
@@ -567,7 +567,8 @@ private fun RankedSpendRow(
     hideValues: Boolean,
     currency: SupportedCurrency
 ) {
-    val fraction = (sharePercent.toFloat() / 100f).coerceIn(0f, 1f)
+    val rawFraction = sharePercent.toFloat() / 100f
+    val fraction = if (rawFraction.isFinite()) rawFraction.coerceIn(0f, 1f) else 0f
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),

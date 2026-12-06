@@ -54,7 +54,8 @@ data class SettingsUiState(
     val pendingRestoreJson: String? = null,
     val pendingEncryptedRestoreRaw: String? = null,
     val encryptedRestoreError: UiText? = null,
-    val isBusyBackup: Boolean = false
+    val isBusyBackup: Boolean = false,
+    val lastCrashLog: String? = null
 ) {
     val percentagesSummary: String
         get() = categoriesWithSubcategories.joinToString(" · ") { "${it.category.percentage}%" }

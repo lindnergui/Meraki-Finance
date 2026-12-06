@@ -42,7 +42,7 @@ fun BudgetProgressBar(
     height: Dp = 10.dp,
     paceRatio: Float? = null
 ) {
-    val safeProgress = progress.coerceAtLeast(0f)
+    val safeProgress = if (progress.isFinite()) progress.coerceAtLeast(0f) else 0f
     val animatedFraction by animateFloatAsState(
         targetValue = safeProgress.coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 500),
@@ -99,7 +99,7 @@ fun BudgetProgressBar(
         }
 
         if (paceRatio != null) {
-            val safePace = paceRatio.coerceIn(0f, 1f)
+            val safePace = if (paceRatio.isFinite()) paceRatio.coerceIn(0f, 1f) else 0f
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val markerWidth = 2.dp.toPx()
                 val markerHeight = height.toPx() + 2.dp.toPx()

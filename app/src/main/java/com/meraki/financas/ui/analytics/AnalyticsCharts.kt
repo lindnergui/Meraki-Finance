@@ -104,10 +104,10 @@ fun BudgetVsActualChart(
         }
 
         categories.forEach { summary ->
-            val targetRatio = (summary.allocatedCents.toFloat() / maxReferenceCents.toFloat())
-                .coerceIn(0f, 1f)
-            val actualRatio = (summary.spentCents.toFloat() / maxReferenceCents.toFloat())
-                .coerceIn(0f, 1f)
+            val rawTarget = summary.allocatedCents.toFloat() / maxReferenceCents.toFloat()
+            val targetRatio = if (rawTarget.isFinite()) rawTarget.coerceIn(0f, 1f) else 0f
+            val rawActual = summary.spentCents.toFloat() / maxReferenceCents.toFloat()
+            val actualRatio = if (rawActual.isFinite()) rawActual.coerceIn(0f, 1f) else 0f
 
             val animatedTarget by animateFloatAsState(
                 targetValue = targetRatio,
@@ -450,7 +450,8 @@ fun SixMonthHistoryChart(
                 val targetHeightRatio = if (point.spentCents <= 0L) {
                     0f
                 } else {
-                    (point.spentCents.toFloat() / maxSpent.toFloat()).coerceIn(0.08f, 1f)
+                    val rawHeight = point.spentCents.toFloat() / maxSpent.toFloat()
+                    if (rawHeight.isFinite()) rawHeight.coerceIn(0.08f, 1f) else 0f
                 }
                 val animatedRatio by animateFloatAsState(
                     targetValue = targetHeightRatio,
@@ -488,8 +489,9 @@ fun SixMonthHistoryChart(
                             cornerRadius = pillRadius
                         )
 
-                        if (animatedRatio > 0f) {
-                            val filledHeight = (size.height * animatedRatio).coerceAtLeast(size.width)
+                        if (animatedRatio > 0f && size.height > 0f) {
+                            val minFill = minOf(size.width, size.height)
+                            val filledHeight = (size.height * animatedRatio).coerceIn(minFill, size.height)
                             drawRoundRect(
                                 color = barColor,
                                 topLeft = Offset(0f, size.height - filledHeight),

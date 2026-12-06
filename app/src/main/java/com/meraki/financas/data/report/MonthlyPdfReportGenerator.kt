@@ -66,12 +66,13 @@ class MonthlyPdfReportGenerator {
                 y = drawSubcategoriesSection(canvas1, data, y, labels, locale, paints)
             }
 
+            val firstTxRange = txPages.firstOrNull()
             if (data.transactions.isEmpty()) {
                 drawEmptyTransactionsNote(canvas1, y, labels, paints)
-            } else if (hasTxOnPage1) {
+            } else if (hasTxOnPage1 && firstTxRange != null) {
                 drawTransactionsTableSlice(
                     canvas = canvas1,
-                    rows = data.transactions.slice(txPages.first()),
+                    rows = data.transactions.slice(firstTxRange),
                     startY = y,
                     title = "${labels.transactionsTitle} (${data.transactions.size})",
                     currency = data.currency,
@@ -268,7 +269,8 @@ class MonthlyPdfReportGenerator {
             val barTop = y + 17f
             val barTrack = RectF(MARGIN_X + 6f, barTop, PAGE_WIDTH - MARGIN_X - 6f, barTop + 4f)
             canvas.drawRoundRect(barTrack, 2f, 2f, paints.barTrack)
-            val ratio = summary.usageRatio.coerceIn(0f, 1f)
+            val rawRatio = summary.usageRatio
+            val ratio = if (rawRatio.isFinite()) rawRatio.coerceIn(0f, 1f) else 0f
             if (ratio > 0f) {
                 paints.barFill.color = barColor
                 val fillRight = barTrack.left + (barTrack.width() * ratio)

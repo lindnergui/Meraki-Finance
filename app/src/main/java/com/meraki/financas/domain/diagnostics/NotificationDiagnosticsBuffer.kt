@@ -10,6 +10,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 enum class DiagnosticStatus(
     val labelPtBr: String,
@@ -34,8 +35,13 @@ data class NotificationDiagnosticEvent(
     val parsedAmountCents: Long? = null,
     val parsedMerchant: String? = null,
     val detectedInstallments: Int? = null,
-    val failureReason: String? = null
+    val failureReason: String? = null,
+    val id: Long = nextDiagnosticEventId()
 )
+
+private val diagnosticEventSequence = AtomicLong(0L)
+
+private fun nextDiagnosticEventId(): Long = diagnosticEventSequence.incrementAndGet()
 
 /**
  * Buffer circular estritamente em memória RAM (nunca persistido em disco ou SQLite)

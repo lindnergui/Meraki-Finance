@@ -1,0 +1,4 @@
+Meraki Finance v1.0.1:
+- Corrigido o crash ao rolar a aba Início com lançamentos reais causado por colisão de chaves entre categorias e transações recentes.
+- Reforço preventivo em listas, gráficos, widgets, barras de progresso e restauração de backup contra casos de borda (NaN/Infinity, nulos e orçamento zerado).
+- Adicionado registro local e 100% offline de falhas em Ajustes > Diagnóstico para visualizar, copiar ou limpar o último relatório de erro.

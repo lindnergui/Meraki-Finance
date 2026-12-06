@@ -163,7 +163,7 @@ fun DashboardScreen(
                 contentPadding = listContentPadding,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item {
+                item(key = "header") {
                     DashboardHeader(
                         userName = uiState.userName,
                         userAvatarBadge = uiState.userAvatarBadge,
@@ -182,7 +182,7 @@ fun DashboardScreen(
                     )
                 }
 
-                item {
+                item(key = "hero_balance") {
                     HeroBalanceSection(
                         remainingCents = overview.remainingCents,
                         overallUsagePercent = overview.overallUsagePercent,
@@ -193,7 +193,7 @@ fun DashboardScreen(
                     )
                 }
 
-                item {
+                item(key = "summary_cards") {
                     SummaryCardsRow(
                         totalIncomeCents = overview.totalIncomeCents,
                         totalSpentCents = overview.totalSpentCents,
@@ -203,7 +203,7 @@ fun DashboardScreen(
                 }
 
                 if (overview.pendingCount > 0) {
-                    item {
+                    item(key = "pending_banner") {
                         PendingBanner(
                             pendingCount = overview.pendingCount,
                             onClick = onOpenPending
@@ -211,7 +211,7 @@ fun DashboardScreen(
                     }
                 }
 
-                item {
+                item(key = "budget_header") {
                     Text(
                         text = stringResource(R.string.dashboard_your_budget),
                         style = MaterialTheme.typography.titleMedium,
@@ -219,7 +219,7 @@ fun DashboardScreen(
                     )
                 }
 
-                items(overview.categories, key = { it.category.id }) { categorySummary ->
+                items(overview.categories, key = { "cat_${it.category.id}" }) { categorySummary ->
                     CategoryBudgetCard(
                         summary = categorySummary,
                         cyclePace = overview.cyclePace,
@@ -230,7 +230,7 @@ fun DashboardScreen(
                     )
                 }
 
-                item {
+                item(key = "recent_header") {
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -253,7 +253,7 @@ fun DashboardScreen(
                 }
 
                 if (uiState.recentTransactions.isEmpty()) {
-                    item {
+                    item(key = "recent_empty") {
                         MerakiCard(contentPadding = PaddingValues(20.dp)) {
                             Text(
                                 text = stringResource(R.string.dashboard_empty_transactions_title),
@@ -269,7 +269,7 @@ fun DashboardScreen(
                         }
                     }
                 } else {
-                    items(uiState.recentTransactions, key = { it.transaction.id }) { item ->
+                    items(uiState.recentTransactions, key = { "tx_${it.transaction.id}" }) { item ->
                         RecentTransactionRow(
                             item = item,
                             hideValues = uiState.hideValues,

@@ -184,7 +184,7 @@ fun ManageMonitoredAppsSheet(
                                 modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                             )
                         }
-                        items(banksInGroup, key = { it.id }) { bank ->
+                        items(banksInGroup, key = { "bank_${it.id}" }) { bank ->
                             val enabled = bank.packages.any { it in monitoredPackages }
                             Surface(
                                 shape = RoundedCornerShape(16.dp),

@@ -102,10 +102,12 @@ class ObserveMonthlyBudgetUseCase(
             ),
             transactionRepository.observePendingCount()
         ) { totalIncomeCents, categories, confirmedTransactions, pendingCount ->
-            val spentByCategory = confirmedTransactions
-                .filter { it.categoryId != null }
-                .groupBy { it.categoryId!! }
-                .mapValues { (_, items) -> items.sumOf { it.amountCents } }
+            val spentByCategory = buildMap<Long, Long> {
+                for (tx in confirmedTransactions) {
+                    val categoryId = tx.categoryId ?: continue
+                    put(categoryId, (get(categoryId) ?: 0L) + tx.amountCents)
+                }
+            }
 
             val categorySummaries = categories.map { category ->
                 buildCategorySummary(

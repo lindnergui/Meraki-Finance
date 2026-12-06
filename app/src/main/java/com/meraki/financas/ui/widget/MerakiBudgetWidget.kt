@@ -189,8 +189,13 @@ private fun MerakiBudgetWidgetContent(
 
                         Spacer(modifier = GlanceModifier.height(4.dp))
 
+                        val safeRatio = if (category.usageRatio.isFinite()) {
+                            category.usageRatio.coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
                         LinearProgressIndicator(
-                            progress = category.usageRatio.coerceIn(0f, 1f),
+                            progress = safeRatio,
                             modifier = GlanceModifier
                                 .fillMaxWidth()
                                 .height(5.dp)

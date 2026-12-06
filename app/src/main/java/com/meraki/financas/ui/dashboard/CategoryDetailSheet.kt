@@ -271,7 +271,7 @@ fun CategoryDetailSheet(
                     }
                 }
             } else {
-                items(detailState.transactions, key = { it.transaction.id }) { item ->
+                items(detailState.transactions, key = { "detail_tx_${it.transaction.id}" }) { item ->
                     MerakiCard(
                         onClick = { onTransactionClick(item.transaction.id) },
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
@@ -399,10 +399,12 @@ fun DeleteTransactionDialog(
     onDeleteFutureInstallments: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val instNum = installmentNumber
+    val instTotal = installmentTotal
     val isInstallmentDelete = onDeleteFutureInstallments != null &&
-        installmentNumber != null &&
-        installmentTotal != null &&
-        installmentTotal > 1
+        instNum != null &&
+        instTotal != null &&
+        instTotal > 1
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -411,11 +413,11 @@ fun DeleteTransactionDialog(
         textContentColor = MerakiTextSecondary,
         title = {
             Text(
-                text = if (isInstallmentDelete) {
+                text = if (isInstallmentDelete && instNum != null && instTotal != null) {
                     stringResource(
                         R.string.category_detail_delete_installment_title,
-                        installmentNumber!!,
-                        installmentTotal!!
+                        instNum,
+                        instTotal
                     )
                 } else {
                     stringResource(R.string.category_detail_delete_single_title)

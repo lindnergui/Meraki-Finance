@@ -250,14 +250,14 @@ fun TransactionsScreen(
                             modifier = Modifier.horizontalFadingEdge(categoryListState),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            item {
+                            item(key = "cat_all") {
                                 LedgerFilterChip(
                                     label = stringResource(R.string.transactions_all_categories),
                                     isSelected = uiState.filter.categoryId == null,
                                     onClick = { viewModel.selectCategory(null) }
                                 )
                             }
-                            items(result.categoriesWithSubcategories, key = { it.category.id }) { catGroup ->
+                            items(result.categoriesWithSubcategories, key = { "cat_${it.category.id}" }) { catGroup ->
                                 LedgerFilterChip(
                                     label = catGroup.category.name,
                                     isSelected = uiState.filter.categoryId == catGroup.category.id,
@@ -379,7 +379,7 @@ fun TransactionsScreen(
                             }
                         }
 
-                        items(group.items, key = { it.transaction.id }) { item ->
+                        items(group.items, key = { "tx_${it.transaction.id}" }) { item ->
                             LedgerTransactionRow(
                                 item = item,
                                 hideValues = uiState.hideValues,
@@ -391,7 +391,7 @@ fun TransactionsScreen(
                         }
                     }
                 } else {
-                    items(result.items, key = { it.transaction.id }) { item ->
+                    items(result.items, key = { "tx_${it.transaction.id}" }) { item ->
                         LedgerTransactionRow(
                             item = item,
                             hideValues = uiState.hideValues,

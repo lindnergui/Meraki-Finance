@@ -227,9 +227,11 @@ fun SplitTransactionSheet(
                                 TextButton(
                                     onClick = {
                                         clearKeyboard()
-                                        rows[index] = row.copy(
-                                            amountCents = row.amountCents + remainingCents
-                                        )
+                                        if (index in rows.indices) {
+                                            rows[index] = row.copy(
+                                                amountCents = row.amountCents + remainingCents
+                                            )
+                                        }
                                     }
                                 ) {
                                     Text(
@@ -241,7 +243,7 @@ fun SplitTransactionSheet(
                             }
                             if (rows.size > 2) {
                                 IconButton(
-                                    onClick = { rows.removeAt(index) },
+                                    onClick = { if (index in rows.indices) rows.removeAt(index) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
@@ -260,7 +262,9 @@ fun SplitTransactionSheet(
                     CurrencyInputField(
                         amountCents = row.amountCents,
                         onAmountCentsChange = { newValue ->
-                            rows[index] = rows[index].copy(amountCents = newValue)
+                            if (index in rows.indices) {
+                                rows[index] = rows[index].copy(amountCents = newValue)
+                            }
                         },
                         currency = currency,
                         label = stringResource(R.string.split_tx_part_amount_label, index + 1)
@@ -273,16 +277,18 @@ fun SplitTransactionSheet(
                         modifier = Modifier.horizontalFadingEdge(catListState),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(categoriesWithSubcategories, key = { it.category.id }) { catGroup ->
+                        items(categoriesWithSubcategories, key = { "split_cat_${it.category.id}" }) { catGroup ->
                             val isSelected = catGroup.category.id == row.categoryId
                             Surface(
                                 onClick = {
                                     clearKeyboard()
                                     val newCatId = catGroup.category.id
-                                    rows[index] = rows[index].copy(
-                                        categoryId = newCatId,
-                                        subcategoryId = defaultSubcategoryFor(newCatId)
-                                    )
+                                    if (index in rows.indices) {
+                                        rows[index] = rows[index].copy(
+                                            categoryId = newCatId,
+                                            subcategoryId = defaultSubcategoryFor(newCatId)
+                                        )
+                                    }
                                 },
                                 shape = CircleShape,
                                 color = if (isSelected) MerakiAcidLime else MerakiSurfaceElevated,
@@ -322,12 +328,14 @@ fun SplitTransactionSheet(
                             modifier = Modifier.horizontalFadingEdge(subListState),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(sortedSubs, key = { it.id }) { sub ->
+                            items(sortedSubs, key = { "split_sub_${it.id}" }) { sub ->
                                 val isSelected = sub.id == row.subcategoryId
                                 Surface(
                                     onClick = {
                                         clearKeyboard()
-                                        rows[index] = rows[index].copy(subcategoryId = sub.id)
+                                        if (index in rows.indices) {
+                                            rows[index] = rows[index].copy(subcategoryId = sub.id)
+                                        }
                                     },
                                     shape = CircleShape,
                                     color = if (isSelected) MerakiAcidLime else MerakiSurfaceElevated,

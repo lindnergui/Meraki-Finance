@@ -218,7 +218,7 @@ fun AddTransactionSheet(
                     modifier = Modifier.horizontalFadingEdge(categoryListState),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(categoriesWithSubcategories, key = { it.category.id }) { item ->
+                    items(categoriesWithSubcategories, key = { "add_cat_${it.category.id}" }) { item ->
                         val isSelected = item.category.id == selectedCategoryGroup?.category?.id
                         SelectablePillChip(
                             label = item.category.name,
@@ -245,7 +245,7 @@ fun AddTransactionSheet(
                         modifier = Modifier.horizontalFadingEdge(subcategoryListState),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(sortedSubcategories, key = { it.id }) { sub ->
+                        items(sortedSubcategories, key = { "add_sub_${it.id}" }) { sub ->
                             val isSelected = sub.id == selectedSubcategoryId
                             SelectablePillChip(
                                 label = sub.name,
@@ -458,7 +458,7 @@ fun AddTransactionSheet(
                                         .toEpochMilli()
                                 )
                             }
-                            val firstSlice = plan.first().amountCents
+                            val firstSlice = plan.firstOrNull()?.amountCents ?: 0L
                             val totalPlanned = plan.sumOf { it.amountCents }
                             Text(
                                 text = stringResource(

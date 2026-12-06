@@ -189,7 +189,7 @@ fun CategorizePendingSheet(
                     modifier = Modifier.horizontalFadingEdge(categoryListState),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(categoriesWithSubcategories, key = { it.category.id }) { group ->
+                    items(categoriesWithSubcategories, key = { "pend_cat_${it.category.id}" }) { group ->
                         val isSelected = group.category.id == selectedCategoryGroup?.category?.id
                         PendingChoiceChip(
                             label = group.category.name,
@@ -216,7 +216,7 @@ fun CategorizePendingSheet(
                         modifier = Modifier.horizontalFadingEdge(subcategoryListState),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(sortedSubcategories, key = { it.id }) { sub ->
+                        items(sortedSubcategories, key = { "pend_sub_${it.id}" }) { sub ->
                             PendingChoiceChip(
                                 label = sub.name,
                                 isSelected = sub.id == selectedSubcategoryId,
@@ -454,7 +454,7 @@ fun CategorizePendingSheet(
                                 firstTimestampMillis = item.transaction.timestamp
                             )
                         }
-                        val firstSlice = previewPlan.first().amountCents
+                        val firstSlice = previewPlan.firstOrNull()?.amountCents ?: 0L
                         val totalPlanned = previewPlan.sumOf { it.amountCents }
                         Text(
                             text = stringResource(

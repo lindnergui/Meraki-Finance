@@ -1,6 +1,7 @@
 package com.meraki.financas
 
 import android.app.Application
+import com.meraki.financas.data.diagnostics.LocalCrashLogger
 import com.meraki.financas.data.local.DatabaseSeeder
 import com.meraki.financas.di.appModule
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ class MerakiApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        LocalCrashLogger(this).install()
         startKoin {
             androidLogger()
             androidContext(this@MerakiApplication)

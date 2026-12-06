@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.meraki.financas.R
 import com.meraki.financas.data.backup.BackupCrypto
 import com.meraki.financas.data.backup.BackupManager
+import com.meraki.financas.data.diagnostics.LocalCrashLogger
 import com.meraki.financas.data.local.entity.CategoryWithSubcategories
 import com.meraki.financas.data.local.entity.IncomeSourceEntity
 import com.meraki.financas.data.local.entity.KeywordRuleEntity
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -60,7 +62,8 @@ private data class SettingsLocalState(
     val pendingRestoreJson: String? = null,
     val pendingEncryptedRestoreRaw: String? = null,
     val encryptedRestoreError: UiText? = null,
-    val isBusyBackup: Boolean = false
+    val isBusyBackup: Boolean = false,
+    val lastCrashLog: String? = null
 )
 
 private data class BaseSettingsData(
@@ -83,11 +86,16 @@ class SettingsViewModel(
     private val monthlyPdfReportGenerator: MonthlyPdfReportGenerator,
     private val currentDateProvider: CurrentDateProvider = CurrentDateProvider(),
     private val widgetUpdater: MerakiWidgetUpdater = MerakiWidgetUpdater(),
+    private val crashLogger: LocalCrashLogger? = null,
     private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(SettingsLocalState())
     private var pendingExportPassword: CharArray? = null
+
+    init {
+        refreshCrashLog()
+    }
 
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -147,7 +155,8 @@ class SettingsViewModel(
             pendingRestoreJson = local.pendingRestoreJson,
             pendingEncryptedRestoreRaw = local.pendingEncryptedRestoreRaw,
             encryptedRestoreError = local.encryptedRestoreError,
-            isBusyBackup = local.isBusyBackup
+            isBusyBackup = local.isBusyBackup,
+            lastCrashLog = local.lastCrashLog
         )
     }.stateIn(
         scope = viewModelScope,
@@ -166,7 +175,33 @@ class SettingsViewModel(
     }
 
     fun openSheet(sheet: SettingsSheet) {
-        localState.value = localState.value.copy(activeSheet = sheet)
+        localState.update { it.copy(activeSheet = sheet) }
+        if (sheet == SettingsSheet.NOTIFICATION_DIAGNOSTICS) {
+            refreshCrashLog()
+        }
+    }
+
+    fun refreshCrashLog() {
+        val logger = crashLogger ?: return
+        viewModelScope.launch {
+            val log = withContext(Dispatchers.IO) { logger.readLastCrash() }
+            localState.update { it.copy(lastCrashLog = log) }
+        }
+    }
+
+    fun clearCrashLog() {
+        val logger = crashLogger
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                logger?.clearLastCrash()
+            }
+            localState.update { it.copy(lastCrashLog = null) }
+            _events.send(
+                SettingsEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.diagnostics_crash_cleared_msg)
+                )
+            )
+        }
     }
 
     fun closeSheet() {

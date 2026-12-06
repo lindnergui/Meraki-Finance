@@ -3,6 +3,7 @@ package com.meraki.financas.di
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.meraki.financas.data.backup.BackupManager
+import com.meraki.financas.data.diagnostics.LocalCrashLogger
 import com.meraki.financas.data.local.AppDatabase
 import com.meraki.financas.data.local.DatabaseSeeder
 import com.meraki.financas.data.preferences.BudgetPreferences
@@ -172,6 +173,7 @@ val appModule = module {
     // Widgets & Segurança em Memória
     single { WidgetDataProvider(get(), get(), get()) }
     single { AppLockManager() }
+    single { LocalCrashLogger(androidContext()) }
 
     // ViewModels
     viewModel { RootViewModel(get(), get(), get(), get()) }
@@ -240,6 +242,7 @@ val appModule = module {
             monthlyPdfReportGenerator = get(),
             currentDateProvider = get(),
             widgetUpdater = get(),
+            crashLogger = get(),
             localeProvider = { AppLanguageManager.resolveActiveLocale(androidContext()) }
         )
     }

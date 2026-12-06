@@ -453,6 +453,7 @@
     <string name="settings_diagnostics_title">Capture diagnostics (Local / RAM)</string>
     <string name="settings_diagnostics_active_summary">Active · %1$d event(s) in RAM</string>
     <string name="settings_diagnostics_inactive_summary">Disabled (opt-in · nothing saved to disk)</string>
+    <string name="settings_diagnostics_crash_badge">%1$s · Crash log saved</string>
 
     <string name="settings_section_about">About</string>
     <string name="settings_about_description">Open Source · 100% local and offline. Your financial data never leaves this device.</string>
@@ -559,6 +560,13 @@
     <string name="diagnostics_reason_prefix">Reason: %1$s</string>
     <string name="diagnostics_clipboard_label">Meraki Finance Diagnostics</string>
     <string name="diagnostics_copied_msg">Anonymized report copied.</string>
+    <string name="diagnostics_crash_section_title">Last recorded crash (Local)</string>
+    <string name="diagnostics_crash_empty">No unexpected crashes recorded on this device.</string>
+    <string name="diagnostics_crash_copy">Copy crash log</string>
+    <string name="diagnostics_crash_clear">Clear crash</string>
+    <string name="diagnostics_crash_copied_msg">Crash log copied to clipboard.</string>
+    <string name="diagnostics_crash_cleared_msg">Crash log cleared.</string>
+    <string name="diagnostics_crash_clipboard_label">Meraki Finance Crash Log</string>
 
     <string name="backup_chooser_title">Choose backup format</string>
     <string name="backup_encrypted_title">Password-Encrypted Backup</string>

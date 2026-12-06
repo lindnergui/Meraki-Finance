@@ -164,7 +164,7 @@ fun PendingScreen(
                         EmptyPendingCard()
                     }
                 } else {
-                    items(uiState.items, key = { it.transaction.id }) { item ->
+                    items(uiState.items, key = { "pending_tx_${it.transaction.id}" }) { item ->
                         PendingTransactionCard(
                             item = item,
                             hideValues = uiState.hideValues,

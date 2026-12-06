@@ -185,7 +185,7 @@ fun ManageCategoriesScreen(
 
                 itemsIndexed(
                     items = uiState.categories,
-                    key = { _, item -> item.category.id }
+                    key = { _, item -> "manage_cat_${item.category.id}" }
                 ) { index, item ->
                     ManageCategoryRowCard(
                         item = item,
@@ -400,7 +400,7 @@ private fun DeleteCategoryDialog(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(confirmation.availableTargets, key = { it.id }) { target ->
+                        items(confirmation.availableTargets, key = { "target_cat_${it.id}" }) { target ->
                             val isSelected = target.id == selectedTargetId
                             Surface(
                                 onClick = { selectedTargetId = target.id },

@@ -764,13 +764,18 @@ fun SettingsScreen(
                             modifier = Modifier.padding(vertical = 12.dp),
                             color = MerakiBorder
                         )
-                        val diagSubtitle = if (uiState.settings.diagnosticsCaptureEnabled) {
+                        val baseDiagSubtitle = if (uiState.settings.diagnosticsCaptureEnabled) {
                             stringResource(
                                 R.string.settings_diagnostics_active_summary,
                                 uiState.diagnosticEvents.size
                             )
                         } else {
                             stringResource(R.string.settings_diagnostics_inactive_summary)
+                        }
+                        val diagSubtitle = if (!uiState.lastCrashLog.isNullOrBlank()) {
+                            stringResource(R.string.settings_diagnostics_crash_badge, baseDiagSubtitle)
+                        } else {
+                            baseDiagSubtitle
                         }
                         SettingsActionRow(
                             icon = Icons.Rounded.BugReport,
@@ -946,9 +951,11 @@ fun SettingsScreen(
 
         SettingsSheet.NOTIFICATION_DIAGNOSTICS -> {
             val clipboardLabel = stringResource(R.string.diagnostics_clipboard_label)
+            val crashClipboardLabel = stringResource(R.string.diagnostics_crash_clipboard_label)
             NotificationDiagnosticsSheet(
                 captureEnabled = uiState.settings.diagnosticsCaptureEnabled,
                 events = uiState.diagnosticEvents,
+                lastCrashLog = uiState.lastCrashLog,
                 hideValues = uiState.settings.hideValues,
                 currency = uiState.settings.currency,
                 onToggleCapture = viewModel::setDiagnosticsCaptureEnabled,
@@ -961,6 +968,17 @@ fun SettingsScreen(
                     viewModel.showInfo(UiText.StringResource(R.string.diagnostics_copied_msg))
                 },
                 onClearEvents = viewModel::clearDiagnostics,
+                onCopyCrashLog = {
+                    val crash = uiState.lastCrashLog.orEmpty()
+                    if (crash.isNotBlank()) {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText(crashClipboardLabel, crash)
+                        )
+                        viewModel.showInfo(UiText.StringResource(R.string.diagnostics_crash_copied_msg))
+                    }
+                },
+                onClearCrashLog = viewModel::clearCrashLog,
                 onDismiss = viewModel::closeSheet
             )
         }

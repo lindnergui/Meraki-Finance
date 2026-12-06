@@ -142,7 +142,8 @@ private fun MerakiCompactWidgetContent(
                 MerakiWidgetColors.TextPrimary
             }
             val progress = if (state.totalIncomeCents > 0L) {
-                (state.totalSpentCents.toFloat() / state.totalIncomeCents.toFloat()).coerceIn(0f, 1f)
+                val raw = state.totalSpentCents.toFloat() / state.totalIncomeCents.toFloat()
+                if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f
             } else {
                 0f
             }

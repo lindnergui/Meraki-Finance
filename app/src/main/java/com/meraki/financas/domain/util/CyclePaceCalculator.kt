@@ -85,7 +85,7 @@ object CyclePaceCalculator {
         pace: CyclePaceInfo,
         type: CategoryType
     ): SpendingPaceStatus? {
-        if (type != CategoryType.EXPENSE || !pace.isCurrentCycle || usageRatio <= 0f) {
+        if (!usageRatio.isFinite() || type != CategoryType.EXPENSE || !pace.isCurrentCycle || usageRatio <= 0f) {
             return null
         }
 

@@ -306,7 +306,7 @@ fun EditTransactionSheet(
                     modifier = Modifier.horizontalFadingEdge(categoryListState),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(categoriesWithSubcategories, key = { it.category.id }) { item ->
+                    items(categoriesWithSubcategories, key = { "edit_cat_${it.category.id}" }) { item ->
                         val isSelected = item.category.id == selectedCategoryGroup?.category?.id
                         EditChoiceChip(
                             label = item.category.name,
@@ -333,7 +333,7 @@ fun EditTransactionSheet(
                         modifier = Modifier.horizontalFadingEdge(subcategoryListState),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(sortedSubcategories, key = { it.id }) { sub ->
+                        items(sortedSubcategories, key = { "edit_sub_${it.id}" }) { sub ->
                             EditChoiceChip(
                                 label = sub.name,
                                 isSelected = sub.id == selectedSubcategoryId,

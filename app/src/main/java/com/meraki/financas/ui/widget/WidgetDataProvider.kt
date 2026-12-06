@@ -58,7 +58,11 @@ class WidgetDataProvider(
                 name = summary.category.name,
                 spentCents = summary.spentCents,
                 allocatedCents = summary.allocatedCents,
-                usageRatio = summary.usageRatio.coerceIn(0f, 1f),
+                usageRatio = if (summary.usageRatio.isFinite()) {
+                    summary.usageRatio.coerceIn(0f, 1f)
+                } else {
+                    0f
+                },
                 alertLevel = summary.alertLevel,
                 type = summary.category.type
             )

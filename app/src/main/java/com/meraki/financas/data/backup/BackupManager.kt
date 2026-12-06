@@ -175,11 +175,13 @@ class BackupManager(
         val subcategoryIds = snapshot.subcategories.map { it.id }.toSet()
 
         val categoryEntities = snapshot.categories.map { dto ->
+            val type = runCatching { CategoryType.valueOf(dto.type) }
+                .getOrElse { return Result.failure(it) }
             CategoryEntity(
                 id = dto.id,
                 name = dto.name.trim(),
                 percentage = dto.percentage,
-                type = CategoryType.valueOf(dto.type),
+                type = type,
                 iconKey = dto.iconKey,
                 displayOrder = dto.displayOrder,
                 colorHex = dto.colorHex?.trim()?.takeIf { it.isNotEmpty() }
@@ -223,6 +225,10 @@ class BackupManager(
             .distinctBy { it.keyword }
 
         val transactionEntities = snapshot.transactions.map { dto ->
+            val status = runCatching { TransactionStatus.valueOf(dto.status) }
+                .getOrElse { return Result.failure(it) }
+            val origin = runCatching { TransactionOrigin.valueOf(dto.origin) }
+                .getOrElse { return Result.failure(it) }
             TransactionEntity(
                 id = dto.id,
                 amountCents = dto.amountCents,
@@ -231,8 +237,8 @@ class BackupManager(
                 sourcePackage = dto.sourcePackage,
                 categoryId = dto.categoryId?.takeIf { it in categoryIds },
                 subcategoryId = dto.subcategoryId?.takeIf { it in subcategoryIds },
-                status = TransactionStatus.valueOf(dto.status),
-                origin = TransactionOrigin.valueOf(dto.origin),
+                status = status,
+                origin = origin,
                 timestamp = dto.timestamp,
                 dedupHash = dto.dedupHash,
                 notes = dto.notes,

@@ -33,7 +33,7 @@ data class MonitoredBankOption(
     val packages: Set<String>
 ) {
     val primaryPackage: String
-        get() = packages.first()
+        get() = packages.firstOrNull().orEmpty()
 }
 
 data class OnboardingUiState(
@@ -73,10 +73,11 @@ data class OnboardingUiState(
 
     companion object {
         val BANK_OPTIONS: List<MonitoredBankOption> = SupportedBankCatalog.ALL.map { bank ->
-            val packageDetail = if (bank.packages.size == 1) {
-                bank.packages.first()
+            val firstPkg = bank.packages.firstOrNull().orEmpty()
+            val packageDetail = if (bank.packages.size <= 1) {
+                firstPkg
             } else {
-                "${bank.packages.first()} (+${bank.packages.size - 1})"
+                "$firstPkg (+${bank.packages.size - 1})"
             }
             MonitoredBankOption(
                 id = bank.id,

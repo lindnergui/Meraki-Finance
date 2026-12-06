@@ -147,7 +147,7 @@ fun EditBudgetPercentagesSheet(
                     .heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(categoriesWithSubcategories, key = { it.category.id }) { item ->
+                items(categoriesWithSubcategories, key = { "pct_cat_${it.category.id}" }) { item ->
                     val category = item.category
                     val pct = percentages[category.id] ?: category.percentage
                     val allocated = ObserveMonthlyBudgetUseCase.calculateAllocatedCents(

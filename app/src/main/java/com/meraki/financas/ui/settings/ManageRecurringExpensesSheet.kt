@@ -200,7 +200,7 @@ fun ManageRecurringExpensesSheet(
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(expenses, key = { it.id }) { expense ->
+                        items(expenses, key = { "rec_${it.id}" }) { expense ->
                             val categoryName = categoryMap[expense.categoryId]?.category?.name
                                 ?: stringResource(R.string.common_category)
                             val subcategoryName = expense.subcategoryId?.let { subcategoryMap[it]?.name }
@@ -465,7 +465,7 @@ private fun RecurringExpenseEditorContent(
                 color = MerakiTextSecondary
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(categoriesWithSubcategories, key = { it.category.id }) { item ->
+                items(categoriesWithSubcategories, key = { "rec_cat_${it.category.id}" }) { item ->
                     val isSelected = item.category.id == selectedCategoryGroup?.category?.id
                     Surface(
                         onClick = { selectedCategoryId = item.category.id },
@@ -505,7 +505,7 @@ private fun RecurringExpenseEditorContent(
                     color = MerakiTextSecondary
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(sortedSubcategories, key = { it.id }) { sub ->
+                    items(sortedSubcategories, key = { "rec_sub_${it.id}" }) { sub ->
                         val isSelected = sub.id == selectedSubcategoryId
                         Surface(
                             onClick = { selectedSubcategoryId = sub.id },

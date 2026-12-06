@@ -136,11 +136,12 @@ class AnalyticsViewModel(
                 )
             }.onFailure { error ->
                 isExportingPdf.value = false
+                val errMsg = error.message
                 val msg = when {
                     error is PdfDestinationOpenException ->
                         UiText.StringResource(R.string.analytics_pdf_open_error)
-                    !error.message.isNullOrBlank() ->
-                        UiText.DynamicString(error.message!!)
+                    !errMsg.isNullOrBlank() ->
+                        UiText.DynamicString(errMsg)
                     else ->
                         UiText.StringResource(R.string.analytics_pdf_export_error)
                 }

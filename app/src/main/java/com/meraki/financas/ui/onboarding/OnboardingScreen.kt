@@ -487,7 +487,7 @@ private fun IncomeStepContent(
             }
         }
 
-        items(uiState.incomeDrafts, key = { it.localId }) { draft ->
+        items(uiState.incomeDrafts, key = { "income_${it.localId}" }) { draft ->
             MerakiCard(contentPadding = PaddingValues(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -615,7 +615,7 @@ private fun AllocationStepContent(
             modifier = Modifier.horizontalFadingEdge(templateListState),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(localizedTemplates, key = { it.id }) { template ->
+            items(localizedTemplates, key = { "tpl_${it.id}" }) { template ->
                 val isSelected = uiState.selectedTemplateId == template.id
                 Surface(
                     onClick = { onSelectTemplate(template) },
@@ -670,7 +670,7 @@ private fun AllocationStepContent(
             contentPadding = PaddingValues(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(uiState.categoryDrafts, key = { it.categoryId }) { category ->
+            items(uiState.categoryDrafts, key = { "cat_draft_${it.categoryId}" }) { category ->
                 val allocatedCents = ObserveMonthlyBudgetUseCase.calculateAllocatedCents(
                     totalIncomeCents = uiState.totalIncomeCents,
                     percentage = category.percentage
@@ -883,7 +883,7 @@ private fun NotificationPermissionStepContent(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                items(groupOptions, key = { it.id }) { option ->
+                items(groupOptions, key = { "bank_${it.id}" }) { option ->
                     val enabled = option.packages.any { it in uiState.monitoredPackages }
                     MerakiCard(
                         onClick = { onToggleBankPackages(option.packages) },

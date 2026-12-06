@@ -172,7 +172,7 @@ fun ManageKeywordsSheet(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(categoriesWithSubcategories, key = { it.category.id }) { group ->
+                        items(categoriesWithSubcategories, key = { "kw_cat_${it.category.id}" }) { group ->
                             KeywordChoiceChip(
                                 label = group.category.name,
                                 isSelected = group.category.id == selectedGroup?.category?.id,
@@ -183,7 +183,7 @@ fun ManageKeywordsSheet(
                     if (subcategories.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(subcategories, key = { it.id }) { sub ->
+                            items(subcategories, key = { "kw_sub_${it.id}" }) { sub ->
                                 KeywordChoiceChip(
                                     label = sub.name,
                                     isSelected = sub.id == selectedSubcategoryId,
@@ -252,7 +252,7 @@ fun ManageKeywordsSheet(
                         }
                     }
                 } else {
-                    items(filteredRules, key = { it.rule.id }) { item ->
+                    items(filteredRules, key = { "kw_rule_${it.rule.id}" }) { item ->
                         MerakiCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

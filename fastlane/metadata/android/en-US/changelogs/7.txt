@@ -1,0 +1,4 @@
+Meraki Finance v1.0.1:
+- Fixed a crash when scrolling the Home tab with real transactions caused by colliding list keys between categories and recent entries.
+- Hardened lists, charts, widgets, progress bars, and backup restore against edge cases (NaN/Infinity, null values, and zero budgets).
+- Added an offline local crash logger in Settings > Diagnostics to view, copy, or clear the last crash report.
